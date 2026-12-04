@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, ExternalLink, PackageOpen, Plus, RefreshCw, Scale, Search, SquarePen } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, ExternalLink, PackageOpen, Plus, RefreshCw, Scale, Search, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -24,6 +24,7 @@ import { BODEGA, LocationSelect, TODAS, locationName, toLocation } from "./locat
 import { StockAdjustDialog, transferHref, type AdjustTarget } from "./stock-adjust-dialog";
 import { StockCountDialog, type CountTarget } from "./stock-count-dialog";
 import { MoveAllDialog } from "./move-all-dialog";
+import { CountSheetDialog } from "./count-sheet-dialog";
 
 type Filtro = "todos" | "descuadre" | "sinlotes" | "negativos" | "bajo";
 
@@ -58,6 +59,7 @@ export function StockLevelsView() {
   const [adjust, setAdjust] = useState<{ target: AdjustTarget | null; location: string } | null>(null);
   const [count, setCount] = useState<{ target: CountTarget; location: string } | null>(null);
   const [moveAll, setMoveAll] = useState(false);
+  const [countSheet, setCountSheet] = useState(false);
   const { caja, pharmacyId } = useCaja();
   // La vista abre en la farmacia de esta computadora; sin farmacia configurada, en "Todas".
   const [initialized, setInitialized] = useState(false);
@@ -190,6 +192,15 @@ export function StockLevelsView() {
         <div className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={loading} className="gap-2">
             <RefreshCw className="h-4 w-4" /> Recargar
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCountSheet(true)}
+            title="Imprimir una hoja para el conteo físico de una ubicación"
+            className="gap-2"
+          >
+            <ClipboardList className="h-4 w-4" /> Hoja de conteo
           </Button>
           {MOVE_ALL_ENABLED && (
             <Button
@@ -336,6 +347,16 @@ export function StockLevelsView() {
         locationName={locationName(count?.location ?? BODEGA, pharmacies)}
         onClose={() => setCount(null)}
         onDone={load}
+      />
+
+      <CountSheetDialog
+        open={countSheet}
+        onClose={() => setCountSheet(false)}
+        pharmacies={pharmacies}
+        // Desde "Todas" abre en la farmacia de esta computadora (o en bodega si no tiene).
+        defaultLocation={
+          !esTodas ? location : pharmacyId && pharmacies.some((p) => p.documentId === pharmacyId) ? pharmacyId : BODEGA
+        }
       />
 
       <MoveAllDialog

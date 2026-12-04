@@ -18,7 +18,7 @@ export default function StockPage() {
             <strong>Todas las ubicaciones</strong> ves, lugar por lugar, dónde el stock no coincide con
             sus lotes. <strong>Traspasar</strong> acomoda mercancía sin cambiar el total;{" "}
             <strong>Cuadrar</strong> deja lotes y stock igual a lo contado; <strong>Corregir</strong> es
-            para merma o faltantes.
+            para merma o faltantes. <strong>Hoja de conteo</strong> imprime la lista para contar.
           </p>
         </div>
         <a href={STRAPI_LOTES_URL} target="_blank" rel="noopener noreferrer" className="shrink-0">
