@@ -25,8 +25,11 @@ export interface ImportResult {
   errors: string[];
   /** Columnas ignoradas, stock_central que no se importa, etc. */
   warnings: string[];
-  /** Con `crearFaltantes`: en la revisión, los que se crearían; al importar, los creados. */
-  newCatalogEntries?: { principiosActivos: string[]; indicaciones: string[] };
+  /**
+   * Con `crearFaltantes`: en la revisión, los que se crearían; al importar, los creados.
+   * `laboratorios` es opcional porque un backend anterior no lo manda.
+   */
+  newCatalogEntries?: { principiosActivos: string[]; indicaciones: string[]; laboratorios?: string[] };
 }
 
 export async function downloadProductsCsv(): Promise<Blob> {
@@ -74,7 +77,7 @@ function limpiarPegado(texto: string): string {
 /**
  * Importa un archivo o un CSV pegado como texto. Con `dryRun` el backend valida todo y
  * devuelve el mismo reporte sin escribir nada. Con `crearFaltantes` crea los principios
- * activos e indicaciones que el CSV nombra y no existen (solo con el nombre, pendientes).
+ * activos, indicaciones y laboratorios que el CSV nombra y no existen (solo con el nombre).
  * Con `soloVacios` solo llena campos vacíos (lo ya capturado se respeta y sale en `warnings`).
  * Sin `crearProductos`, una fila sin documentId es un error en vez de un producto nuevo.
  */

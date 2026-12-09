@@ -82,7 +82,9 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
   const filasValidas = revision ? revision.updated + revision.created : 0;
   const origen: File | string | null = file ?? (pegado.trim() ? pegado : null);
   const nuevos = reporte?.newCatalogEntries;
-  const hayNuevos = !!nuevos && nuevos.principiosActivos.length + nuevos.indicaciones.length > 0;
+  const laboratoriosNuevos = nuevos?.laboratorios ?? [];
+  const hayNuevos =
+    !!nuevos && nuevos.principiosActivos.length + nuevos.indicaciones.length + laboratoriosNuevos.length > 0;
   const opciones = { crearFaltantes, soloVacios, crearProductos };
 
   function olvidarRevision() {
@@ -95,6 +97,7 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
   function reiniciar() {
     setFile(null);
     setPegado("");
+    setCrearFaltantes(true);
     setSoloVacios(true);
     setCrearProductos(false);
     olvidarRevision();
@@ -147,11 +150,13 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
       }
     } catch (err) {
       // Si la conexión se corta a la mitad, las filas ya procesadas sí se guardaron (cada
-      // una es independiente). Volver a importar el mismo CSV es seguro.
-      setError(
-        `${mensajeDeError(err, "importar")}. Puede que una parte sí se haya guardado; ` +
-          "puedes volver a importar el mismo CSV sin riesgo."
-      );
+      // una es independiente). Repetir una actualización es inofensivo, pero las filas sin
+      // documentId no: los productos que alcanzaron a crearse se crearían otra vez.
+      const reintento = crearProductos
+        ? "no vuelvas a importar el mismo CSV: los productos nuevos que sí se crearon se " +
+          "duplicarían. Exporta el catálogo, revisa cuáles ya existen y quita esas filas antes de reintentar."
+        : "puedes volver a importar el mismo CSV sin riesgo.";
+      setError(`${mensajeDeError(err, "importar")}. Puede que una parte sí se haya guardado; ${reintento}`);
       setPaso("revisado");
     }
   }
@@ -164,8 +169,10 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
       </Button>
 
       <Dialog open={open} onOpenChange={(v) => !v && cerrar()}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+        {/* Con una revisión larga (errores, avisos, faltantes) el diálogo pasaba del alto de la
+            pantalla y los botones quedaban fuera: título y botones fijos, el cuerpo hace scroll. */}
+        <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
+          <DialogHeader className="shrink-0">
             <DialogTitle>Importar productos desde CSV</DialogTitle>
             <DialogDescription>
               Solo cambia las columnas que traiga el CSV: una celda vacía no cambia nada y un
@@ -173,7 +180,7 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-w-0 space-y-4 text-sm">
+          <div className="min-w-0 flex-1 min-h-0 overflow-y-auto space-y-4 pr-1 text-sm">
             <Input
               ref={inputRef}
               type="file"
@@ -222,8 +229,8 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
                   setCrearFaltantes(v);
                   olvidarRevision();
                 }}
-                titulo="Crear los principios activos e indicaciones que todavía no existan"
-                detalle="Se crean solo con el nombre y quedan pendientes; su información clínica se llena después en Strapi."
+                titulo="Crear los principios activos, indicaciones y laboratorios que todavía no existan"
+                detalle="Se crean solo con el nombre. Principios e indicaciones quedan pendientes: su información clínica se llena después en Strapi."
               />
               <Opcion
                 checked={crearProductos}
@@ -282,6 +289,7 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
                       <p>Principios activos: {nuevos.principiosActivos.join(", ")}</p>
                     )}
                     {nuevos.indicaciones.length > 0 && <p>Indicaciones: {nuevos.indicaciones.join(", ")}</p>}
+                    {laboratoriosNuevos.length > 0 && <p>Laboratorios: {laboratoriosNuevos.join(", ")}</p>}
                   </div>
                 )}
 
@@ -309,7 +317,7 @@ export function ImportProductsButton({ onImported }: { onImported: () => void })
             {error && <p className="text-destructive">{error}</p>}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0">
             {paso === "listo" ? (
               <>
                 <Button variant="outline" onClick={reiniciar}>Importar otro</Button>
