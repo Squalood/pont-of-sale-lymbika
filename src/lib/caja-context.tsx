@@ -1,11 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { CajaType } from "@/types/caja";
 import { useGetCajaAbierta } from "@/api/getCajaAbierta";
 import { useEfectivoCaja, EfectivoCaja } from "@/api/useEfectivoCaja";
 import { CierreResumenData } from "@/types/cierre";
 import { autoCloseCajas } from "@/api/autoCloseCajas";
+import { DEFAULT_POS_CONFIG, resolvePosConfig, type PosConfig } from "@/lib/pos-config";
 
 interface CajaContextType {
   caja: CajaType | null;
@@ -17,6 +18,14 @@ interface CajaContextType {
   setPharmacyId: (id: string) => void;
   cierreResumen: CierreResumenData | null;
   setCierreResumen: (data: CierreResumenData | null) => void;
+  /** Tarifas y formas de pago de la farmacia de la caja abierta (defaults sin caja). */
+  posConfig: PosConfig;
+  /**
+   * El operador pidió elegir otra sucursal con una caja ya abierta (botón del navbar).
+   * Sin esto el POS siempre entra a la farmacia guardada en la computadora.
+   */
+  cambiandoFarmacia: boolean;
+  setCambiandoFarmacia: (v: boolean) => void;
 }
 
 const CajaContext = createContext<CajaContextType>({
@@ -29,11 +38,15 @@ const CajaContext = createContext<CajaContextType>({
   setPharmacyId: () => {},
   cierreResumen: null,
   setCierreResumen: () => {},
+  posConfig: DEFAULT_POS_CONFIG,
+  cambiandoFarmacia: false,
+  setCambiandoFarmacia: () => {},
 });
 
 export function CajaProvider({ children }: { children: React.ReactNode }) {
   const [pharmacyId, setPharmacyIdState] = useState<string | null | undefined>(undefined);
   const [cierreResumen, setCierreResumen] = useState<CierreResumenData | null>(null);
+  const [cambiandoFarmacia, setCambiandoFarmacia] = useState(false);
 
   useEffect(() => {
     setPharmacyIdState(localStorage.getItem("pos_pharmacy_id"));
@@ -56,8 +69,10 @@ export function CajaProvider({ children }: { children: React.ReactNode }) {
     result?.fecha ?? null,
   );
 
+  const posConfig = useMemo(() => resolvePosConfig(result?.pharmacy?.posConfig), [result?.pharmacy?.posConfig]);
+
   return (
-    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen }}>
+    <CajaContext.Provider value={{ caja: result, loading, refetch, efectivo, refetchEfectivo, pharmacyId, setPharmacyId, cierreResumen, setCierreResumen, posConfig, cambiandoFarmacia, setCambiandoFarmacia }}>
       {children}
     </CajaContext.Provider>
   );

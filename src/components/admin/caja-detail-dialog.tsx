@@ -123,7 +123,10 @@ export function CajaDetailDialog({ caja, open, onClose }: CajaDetailDialogProps)
             <StatRow label="Apertura" value={fmtTime(caja.fecha)} />
             <StatRow label="Operador" value={caja.operador} />
             <StatRow label="Fondo inicial" value={`$${fmtNum(caja.fondoInicial)}`} />
-            <StatRow label="Tipo de cambio" value={`${fmtMoney(caja.tipoCambio)} MXN/USD`} />
+            <StatRow
+              label="Tipo de cambio"
+              value={caja.tipoCambio ? `${fmtMoney(caja.tipoCambio)} MXN/USD` : "— (no acepta dólares)"}
+            />
             {!isAbierta && caja.closedAt && (
               <StatRow label="Cierre" value={fmtTime(caja.closedAt)} />
             )}

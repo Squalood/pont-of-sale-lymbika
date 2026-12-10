@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { LogOut, Settings, DoorClosed } from "lucide-react";
+import { LogOut, Settings, DoorClosed, ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,7 +19,7 @@ export function Navbar() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mounted, setMounted] = useState(false);
   const { isForbidden } = useForbidden();
-  const { caja, efectivo } = useCaja();
+  const { caja, efectivo, setCambiandoFarmacia } = useCaja();
   const [cierreOpen, setCierreOpen] = useState(false);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export function Navbar() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge className="cursor-default bg-primary-foreground/20 text-primary-foreground hover:bg-primary-foreground/30">
-                  USD {fmtMoney(caja.tipoCambio)}
+                  {caja.tipoCambio ? `USD ${fmtMoney(caja.tipoCambio)}` : "Caja abierta"}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent side="bottom" className="space-y-1 text-xs">
@@ -90,6 +90,19 @@ export function Navbar() {
       </div>
 
       <div className="flex items-center gap-2">
+          {/* Solo en la pantalla de venta (ahí vive el diálogo) y para quien puede usar el POS:
+              con 403 tampoco podría leer farmacias ni cajas. */}
+          {caja && !isForbidden && pathname === "/" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-2 text-xs text-white hover:bg-primary-foreground/10"
+              onClick={() => setCambiandoFarmacia(true)}
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+              Cambiar sucursal
+            </Button>
+          )}
           {caja && (
             <Button
               variant="destructive"

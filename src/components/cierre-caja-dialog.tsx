@@ -62,7 +62,7 @@ function CashInput({ id, label, value, onChange }: { id: string; label: string; 
 }
 
 export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
-  const { caja, efectivo, refetch, refetchEfectivo, setCierreResumen } = useCaja();
+  const { caja, efectivo, refetch, refetchEfectivo, setCierreResumen, posConfig } = useCaja();
   const [step, setStep] = useState<Step>("declaracion");
   const [finalCashMXN, setFinalCashMXN] = useState("");
   const [finalCashUSD, setFinalCashUSD] = useState("");
@@ -85,7 +85,10 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
   if (!caja || !efectivo) return null;
 
   const mxnNum = parseFloat(finalCashMXN);
-  const usdNum = parseFloat(finalCashUSD);
+  // Sin dólares en la farmacia no se piden: se declaran 0. Si aun así se esperan dólares
+  // (se apagó el USD a media jornada), se piden para que el cuadre los cuente.
+  const pideUSD = posConfig.pagoUSD || efectivo.efectivoUSD > 0;
+  const usdNum = pideUSD ? parseFloat(finalCashUSD) : 0;
   const cardNum = parseFloat(finalCard);
   const transfeNum = parseFloat(finalTransfe);
 
@@ -94,7 +97,7 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
 
   const canNext =
     finalCashMXN !== "" && mxnNum >= 0 &&
-    finalCashUSD !== "" && usdNum >= 0 &&
+    (!pideUSD || (finalCashUSD !== "" && usdNum >= 0)) &&
     (!hasCard || (finalCard !== "" && cardNum >= 0)) &&
     (!hasTransfe || (finalTransfe !== "" && transfeNum >= 0));
 
@@ -115,7 +118,7 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
         pharmacyDireccion: caja.pharmacy?.direccion,
         pharmacyTelefono: caja.pharmacy?.contacto_tel,
         operador: caja.operador,
-        tipoCambio: caja.tipoCambio,
+        tipoCambio: caja.tipoCambio ?? undefined,
         apertura: caja.fecha,
         cierre: closedAt,
         cerradoPor,
@@ -222,7 +225,9 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
 
             <div className="space-y-4">
               <CashInput id="final-mxn" label="Efectivo contado (MXN)" value={finalCashMXN} onChange={setFinalCashMXN} />
-              <CashInput id="final-usd" label="Dólares contados (USD)" value={finalCashUSD} onChange={setFinalCashUSD} />
+              {pideUSD && (
+                <CashInput id="final-usd" label="Dólares contados (USD)" value={finalCashUSD} onChange={setFinalCashUSD} />
+              )}
               {hasCard && (
                 <CashInput id="final-card" label="Total reportado en terminal (MXN)" value={finalCard} onChange={setFinalCard} />
               )}
@@ -242,7 +247,7 @@ export function CierreCajaDialog({ open, onClose }: CierreCajaDialogProps) {
               <span className="text-right">Diferencia</span>
             </div>
             <DiffRow label="Pesos (MXN)" esperado={efectivo.efectivoMXN} declarado={mxnNum} />
-            <DiffRow label="Dólares (USD)" esperado={efectivo.efectivoUSD} declarado={usdNum} />
+            {pideUSD && <DiffRow label="Dólares (USD)" esperado={efectivo.efectivoUSD} declarado={usdNum} />}
             {hasCard && <DiffRow label="Tarjeta (MXN)" esperado={efectivo.ventasTarjeta} declarado={cardNum} />}
             {hasTransfe && <DiffRow label="Transferencia (MXN)" esperado={efectivo.ventasTransfe} declarado={transfeNum} />}
             {error && <p className="text-sm text-destructive">{error}</p>}

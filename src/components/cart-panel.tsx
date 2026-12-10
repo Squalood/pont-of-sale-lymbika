@@ -17,6 +17,7 @@ import { useCaja } from "@/lib/caja-context";
 import { useCartTotals } from "@/hooks/useCartTotals";
 import { useCheckout } from "@/hooks/useCheckout";
 import { MANAGEMENT_FEE_RATE, type ImpuestoLinea, type PriceMode } from "@/lib/pricing";
+import { allowedPriceMode } from "@/lib/pos-config";
 import type { MetodoPago } from "@/types/venta";
 
 interface CartPanelProps {
@@ -48,7 +49,7 @@ export function CartPanel({
   onUpdateImpuesto,
   onClear,
   onSaleComplete,
-  priceMode,
+  priceMode: savedPriceMode,
   onSetPriceMode,
   isActive,
   onActivate,
@@ -56,9 +57,11 @@ export function CartPanel({
   onAddCart,
   cartNumber,
 }: CartPanelProps) {
-  const { caja } = useCaja();
+  const { caja, posConfig } = useCaja();
   const membershipName = useMembershipName();
-  const tipoCambio = caja?.tipoCambio ?? 1;
+  // Sin tipo de cambio (farmacia que no acepta dólares) se divide entre 1 y no se muestra USD.
+  const tipoCambio = caja?.tipoCambio || 1;
+  const priceMode = allowedPriceMode(savedPriceMode, posConfig);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [saleResult, setSaleResult] = useState<{ paymentMethod: MetodoPago; change: number; cardCharge: number } | null>(null);
@@ -148,32 +151,36 @@ export function CartPanel({
             </div>
           </ScrollArea>
 
-          <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2">
-              <BadgePercent className="h-4 w-4 text-emerald-500" />
-              <span className="text-sm font-medium">Precio {membershipName}</span>
-            </div>
-            <Switch
-              checked={priceMode === "member"}
-              onCheckedChange={(v) => onSetPriceMode(v ? "member" : "regular")}
-            />
-          </div>
-
-          <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-indigo-500" />
-              <div>
-                <span className="text-sm font-medium">Precio de proveedor</span>
-                <p className="text-xs text-muted-foreground">
-                  Incluye management fee del {MANAGEMENT_FEE_RATE * 100}%
-                </p>
+          {posConfig.precioMiembro && (
+            <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2">
+                <BadgePercent className="h-4 w-4 text-emerald-500" />
+                <span className="text-sm font-medium">Precio {membershipName}</span>
               </div>
+              <Switch
+                checked={priceMode === "member"}
+                onCheckedChange={(v) => onSetPriceMode(v ? "member" : "regular")}
+              />
             </div>
-            <Switch
-              checked={priceMode === "proveedor"}
-              onCheckedChange={(v) => onSetPriceMode(v ? "proveedor" : "regular")}
-            />
-          </div>
+          )}
+
+          {posConfig.precioProveedor && (
+            <div className="flex items-center justify-between border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-indigo-500" />
+                <div>
+                  <span className="text-sm font-medium">Precio de proveedor</span>
+                  <p className="text-xs text-muted-foreground">
+                    Incluye management fee del {MANAGEMENT_FEE_RATE * 100}%
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={priceMode === "proveedor"}
+                onCheckedChange={(v) => onSetPriceMode(v ? "proveedor" : "regular")}
+              />
+            </div>
+          )}
 
           <CartTotals
             subtotal={subtotal}
@@ -182,6 +189,7 @@ export function CartPanel({
             priceMode={priceMode}
             ivaBreakdown={ivaBreakdown}
             tipoCambio={tipoCambio}
+            showUSD={posConfig.pagoUSD}
             onCheckout={() => setCheckoutOpen(true)}
           />
         </>
@@ -203,6 +211,9 @@ export function CartPanel({
         isMember={priceMode === "member"}
         managementFee={managementFee}
         feeBase={feeBase}
+        allowUSD={posConfig.pagoUSD}
+        allowTarjeta={posConfig.pagoTarjeta}
+        allowTransfe={posConfig.pagoTransferencia}
         onConfirm={handleConfirm}
       />
     </aside>

@@ -8,7 +8,7 @@ export async function fetchCajaAbierta(pharmacyDocumentId?: string): Promise<Caj
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
   const fechaDesde = hoy.toISOString();
-  let url = `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/cajas-pos?filters[estado][$eq]=Abierta&filters[fecha][$gte]=${fechaDesde}&sort=fecha:desc&pagination[pageSize]=1&populate=pharmacy`;
+  let url = `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/cajas-pos?filters[estado][$eq]=Abierta&filters[fecha][$gte]=${fechaDesde}&sort=fecha:desc&pagination[pageSize]=1&populate[pharmacy][populate][posConfig]=true`;
   if (pharmacyDocumentId) {
     url += `&filters[pharmacy][documentId][$eq]=${pharmacyDocumentId}`;
   }

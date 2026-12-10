@@ -14,22 +14,26 @@ interface CartTotalsProps {
   /** Desglose cerrado en centavos: las filas suman exacto el total. */
   ivaBreakdown: IvaBreakdown;
   tipoCambio: number;
+  /** Columna en dólares; se oculta en farmacias que no aceptan USD. */
+  showUSD?: boolean;
   onCheckout: () => void;
 }
 
-export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, tipoCambio, onCheckout }: CartTotalsProps) {
+export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, tipoCambio, showUSD = true, onCheckout }: CartTotalsProps) {
   const membershipName = useMembershipName();
+  const usd = (amount: number, className: string) =>
+    showUSD && <span className={`text-right tabular-nums ${className}`}>{fmtMoney(amount / tipoCambio)}</span>;
 
   return (
     <div className="border-t px-4 py-3" onClick={(e) => e.stopPropagation()}>
-      <div className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 gap-y-1 text-sm">
+      <div className={`grid ${showUSD ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]"} items-baseline gap-x-4 gap-y-1 text-sm`}>
         <div />
         <span className="text-right text-xs font-semibold text-muted-foreground">MXN</span>
-        <span className="text-right text-xs font-semibold text-green-600">USD</span>
+        {showUSD && <span className="text-right text-xs font-semibold text-green-600">USD</span>}
 
         <span className="text-muted-foreground">Subtotal</span>
         <span className="text-right tabular-nums">{fmtMoney(subtotal)}</span>
-        <span className="text-right tabular-nums text-green-600">{fmtMoney(subtotal / tipoCambio)}</span>
+        {usd(subtotal, "text-green-600")}
 
         {ivaBreakdown.rows.map((row) => {
           const amount = row.amountCents / 100;
@@ -37,7 +41,7 @@ export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, t
             <Fragment key={row.impuesto}>
               <span className="text-muted-foreground">{impuestoLabel(row.impuesto)} incl.</span>
               <span className="text-right tabular-nums">{fmtMoney(amount)}</span>
-              <span className="text-right tabular-nums text-green-600">{fmtMoney(amount / tipoCambio)}</span>
+              {usd(amount, "text-green-600")}
             </Fragment>
           );
         })}
@@ -49,15 +53,15 @@ export function CartTotals({ subtotal, total, ahorro, priceMode, ivaBreakdown, t
               Ahorro {membershipName}
             </span>
             <span className="text-right tabular-nums text-emerald-600">-{fmtMoney(ahorro)}</span>
-            <span className="text-right tabular-nums text-emerald-600">-{fmtMoney(ahorro / tipoCambio)}</span>
+            {usd(-ahorro, "text-emerald-600")}
           </>
         )}
 
-        <div className="col-span-3 my-0.5 border-t" />
+        <div className={`${showUSD ? "col-span-3" : "col-span-2"} my-0.5 border-t`} />
 
         <span className="text-base font-bold">Total</span>
         <span className="text-right text-base font-bold tabular-nums">{fmtMoney(total)}</span>
-        <span className="text-right text-base font-bold tabular-nums text-green-600">{fmtMoney(total / tipoCambio)}</span>
+        {usd(total, "text-base font-bold text-green-600")}
       </div>
 
       <Button

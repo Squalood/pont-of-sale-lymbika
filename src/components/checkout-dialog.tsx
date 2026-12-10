@@ -26,6 +26,10 @@ interface CheckoutDialogProps {
   feeBase?: number;
   /** Management fee ya incluido en `total`. 0 cuando la tarifa no es de proveedor. */
   managementFee?: number;
+  /** Formas de pago que acepta la farmacia (`posConfig`). El efectivo en pesos siempre va. */
+  allowUSD?: boolean;
+  allowTarjeta?: boolean;
+  allowTransfe?: boolean;
   onConfirm: (
     method: PaymentMethod,
     received: number,
@@ -37,7 +41,19 @@ interface CheckoutDialogProps {
   ) => Promise<void>;
 }
 
-export function CheckoutDialog({ open, onClose, total, tipoCambio, isMember, feeBase = 0, managementFee = 0, onConfirm }: CheckoutDialogProps) {
+export function CheckoutDialog({
+  open,
+  onClose,
+  total,
+  tipoCambio,
+  isMember,
+  feeBase = 0,
+  managementFee = 0,
+  allowUSD = true,
+  allowTarjeta = true,
+  allowTransfe = true,
+  onConfirm,
+}: CheckoutDialogProps) {
   const [entries, setEntries] = useState<CashEntry[]>([]);
   const [nota, setNota] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -99,7 +115,9 @@ export function CheckoutDialog({ open, onClose, total, tipoCambio, isMember, fee
           tipoCambio={tipoCambio}
           entries={entries}
           onEntriesChange={setEntries}
-          allowTarjeta
+          allowUSD={allowUSD}
+          allowTarjeta={allowTarjeta}
+          allowTransfe={allowTransfe}
           isMember={!!isMember}
         />
 

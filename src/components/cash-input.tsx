@@ -21,7 +21,9 @@ interface CashInputProps {
   entries: CashEntry[];
   onEntriesChange: (entries: CashEntry[]) => void;
   autoFocus?: boolean;
+  allowUSD?: boolean;
   allowTarjeta?: boolean;
+  allowTransfe?: boolean;
   isMember?: boolean;
 }
 
@@ -31,7 +33,9 @@ export function CashInput({
   entries,
   onEntriesChange,
   autoFocus = true,
+  allowUSD = true,
   allowTarjeta = false,
+  allowTransfe = false,
   isMember = false,
 }: CashInputProps) {
   const [currentAmount, setCurrentAmount] = useState("");
@@ -96,42 +100,44 @@ export function CashInput({
           >
             MXN
           </button>
-          <button
-            type="button"
-            onClick={() => setCurrency("USD")}
-            className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              currency === "USD"
-                ? "bg-green-600 text-white"
-                : "bg-background text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            USD
-          </button>
+          {allowUSD && (
+            <button
+              type="button"
+              onClick={() => setCurrency("USD")}
+              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                currency === "USD"
+                  ? "bg-green-600 text-white"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              USD
+            </button>
+          )}
           {allowTarjeta && (
-            <>
-              <button
-                type="button"
-                onClick={() => setCurrency("tarjeta")}
-                className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  currency === "tarjeta"
-                    ? "bg-blue-600 text-white"
-                    : "bg-background text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                Tarjeta
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrency("transfe")}
-                className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  currency === "transfe"
-                    ? "bg-purple-600 text-white"
-                    : "bg-background text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                TB
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setCurrency("tarjeta")}
+              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                currency === "tarjeta"
+                  ? "bg-blue-600 text-white"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              Tarjeta
+            </button>
+          )}
+          {allowTransfe && (
+            <button
+              type="button"
+              onClick={() => setCurrency("transfe")}
+              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                currency === "transfe"
+                  ? "bg-purple-600 text-white"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              TB
+            </button>
           )}
         </div>
         <div className="relative flex-1">

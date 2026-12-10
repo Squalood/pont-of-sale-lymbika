@@ -1,3 +1,12 @@
+/** Componente `pharmacy.pos-config`: lo que ofrece el POS en esa farmacia. Ver `lib/pos-config.ts`. */
+export interface PharmacyPosConfig {
+  precioMiembro?: boolean | null;
+  precioProveedor?: boolean | null;
+  pagoUSD?: boolean | null;
+  pagoTarjeta?: boolean | null;
+  pagoTransferencia?: boolean | null;
+}
+
 export interface PharmacyType {
   id: number;
   documentId: string;
@@ -11,4 +20,6 @@ export interface PharmacyType {
   min_stock_default: number;
   is_b2b: boolean;
   estado: "activo" | "inactivo";
+  /** Solo viene cuando la consulta lo pide con populate. */
+  posConfig?: PharmacyPosConfig | null;
 }

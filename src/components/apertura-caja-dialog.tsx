@@ -24,14 +24,32 @@ import { fetchPharmacies } from "@/api/getPharmacies";
 import { getUser } from "@/lib/auth";
 import { PharmacyType } from "@/types/pharmacy";
 import { fmtMoney } from "@/lib/format";
+import { resolvePosConfig } from "@/lib/pos-config";
 
 interface AperturaCajaDialogProps {
   open: boolean;
   onSuccess: (pharmacyId: string) => void;
+  /** Farmacia guardada en la computadora: si ya tiene caja abierta se conecta sin preguntar. */
   defaultPharmacyId?: string;
+  /**
+   * Modo "cambiar sucursal" (con una caja ya abierta): se puede cancelar y no se conecta
+   * solo. `currentPharmacyId` marca la sucursal actual en la lista.
+   */
+  onCancel?: () => void;
+  currentPharmacyId?: string;
+  /** Si viene, no deja elegir: muestra el motivo y solo el botón de cancelar. */
+  bloqueo?: string;
 }
 
-export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: AperturaCajaDialogProps) {
+export function AperturaCajaDialog({
+  open,
+  onSuccess,
+  defaultPharmacyId,
+  onCancel,
+  currentPharmacyId,
+  bloqueo,
+}: AperturaCajaDialogProps) {
+  const cambiando = !!onCancel;
   const [fondoInicial, setFondoInicial] = useState("");
   const [tipoCambio, setTipoCambio] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,9 +94,14 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
       .finally(() => setChecking(false));
   }
 
+  // Una farmacia que no acepta dólares no necesita tipo de cambio: la caja lo guarda vacío.
+  const pideTipoCambio = resolvePosConfig(
+    pharmacies.find((p) => p.documentId === pharmacyId)?.posConfig,
+  ).pagoUSD;
   const fondoNum = parseFloat(fondoInicial);
   const tipoCambioNum = parseFloat(tipoCambio);
-  const canSubmit = fondoNum > 0 && tipoCambioNum > 0 && !!pharmacyId && !loading && !checking;
+  const canSubmit =
+    fondoNum > 0 && (!pideTipoCambio || tipoCambioNum > 0) && !!pharmacyId && !loading && !checking;
 
   async function handleSubmit() {
     if (!canSubmit) return;
@@ -95,7 +118,7 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
       await postCaja({
         fecha: new Date().toISOString(),
         fondoInicial: fondoNum,
-        tipoCambio: tipoCambioNum,
+        tipoCambio: pideTipoCambio ? tipoCambioNum : null,
         estado: "Abierta",
         operador: user?.username ?? "desconocido",
         pharmacy: pharmacyId,
@@ -108,23 +131,38 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
   }
 
   return (
-    <Dialog open={open} onOpenChange={() => {}}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v && onCancel && !loading) onCancel(); }}>
       <DialogContent
         className="sm:max-w-md"
         aria-describedby={undefined}
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
-        showCloseButton={false}
+        // Sin caja no hay a dónde regresar: la apertura no se puede cerrar.
+        onEscapeKeyDown={(e) => { if (!cambiando) e.preventDefault(); }}
+        onPointerDownOutside={(e) => { if (!cambiando) e.preventDefault(); }}
+        onInteractOutside={(e) => { if (!cambiando) e.preventDefault(); }}
+        showCloseButton={cambiando}
       >
         <DialogHeader>
-          <DialogTitle className="text-xl">Apertura de Caja</DialogTitle>
+          <DialogTitle className="text-xl">{cambiando ? "Cambiar de sucursal" : "Apertura de Caja"}</DialogTitle>
           {!checking && (
             <p className="text-sm text-muted-foreground">
-              Ingresa los datos para abrir la caja del día.
+              {cambiando
+                ? "Si la sucursal ya tiene caja abierta te conectas a ella; si no, abres una nueva. La caja de la sucursal actual sigue abierta."
+                : "Ingresa los datos para abrir la caja del día."}
             </p>
           )}
         </DialogHeader>
+
+        {bloqueo && (
+          <div className="space-y-4 py-2">
+            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>{bloqueo}</p>
+            </div>
+            <Button variant="outline" className="w-full" onClick={onCancel}>
+              Regresar a la venta
+            </Button>
+          </div>
+        )}
 
         {checking && (
           <div className="flex flex-col items-center gap-3 py-8">
@@ -133,7 +171,7 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
           </div>
         )}
 
-        <div className={checking ? "hidden" : "space-y-5 py-2"}>
+        <div className={checking || bloqueo ? "hidden" : "space-y-5 py-2"}>
           <div className="space-y-2">
             <Label>Farmacia</Label>
             <Select value={pharmacyId} onValueChange={handlePharmacyChange}>
@@ -144,6 +182,7 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
                 {pharmacies.map((p) => (
                   <SelectItem key={p.documentId} value={p.documentId}>
                     {p.nombre}
+                    {p.documentId === currentPharmacyId && " (actual)"}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -181,29 +220,31 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="tipo-cambio">Tipo de cambio (USD → MXN)</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                    $
-                  </span>
-                  <Input
-                    id="tipo-cambio"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    className="pl-7"
-                    value={tipoCambio}
-                    onChange={(e) => setTipoCambio(e.target.value)}
-                  />
+              {pideTipoCambio && (
+                <div className="space-y-2">
+                  <Label htmlFor="tipo-cambio">Tipo de cambio (USD → MXN)</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                      $
+                    </span>
+                    <Input
+                      id="tipo-cambio"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      className="pl-7"
+                      value={tipoCambio}
+                      onChange={(e) => setTipoCambio(e.target.value)}
+                    />
+                  </div>
+                  {tipoCambioNum > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      1 USD = {fmtMoney(tipoCambioNum)} MXN
+                    </p>
+                  )}
                 </div>
-                {tipoCambioNum > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    1 USD = {fmtMoney(tipoCambioNum)} MXN
-                  </p>
-                )}
-              </div>
+              )}
 
               {error && (
                 <p className="text-sm text-destructive">{error}</p>
@@ -224,6 +265,12 @@ export function AperturaCajaDialog({ open, onSuccess, defaultPharmacyId }: Apert
                 )}
               </Button>
             </>
+          )}
+
+          {cambiando && (
+            <Button variant="ghost" className="w-full" onClick={onCancel} disabled={loading}>
+              Cancelar
+            </Button>
           )}
         </div>
       </DialogContent>

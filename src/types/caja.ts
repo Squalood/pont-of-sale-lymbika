@@ -5,7 +5,8 @@ export interface CajaType {
   documentId: string;
   fecha: string;
   fondoInicial: number;
-  tipoCambio: number;
+  /** null en farmacias que no aceptan dólares (`posConfig.pagoUSD = false`). */
+  tipoCambio: number | null;
   estado: "Abierta" | "Cerrada";
   operador: string;
   pharmacy?: PharmacyType | null;
@@ -28,7 +29,7 @@ export interface CajaType {
 export interface CajaPayload {
   fecha: string;
   fondoInicial: number;
-  tipoCambio: number;
+  tipoCambio: number | null;
   estado: "Abierta" | "Cerrada";
   operador: string;
   pharmacy?: string;

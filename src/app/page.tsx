@@ -40,7 +40,10 @@ import {
 
 export default function Home() {
   const router = useRouter();
-  const { caja, loading: loadingCaja, refetch: refetchCaja, pharmacyId, setPharmacyId, cierreResumen } = useCaja();
+  const {
+    caja, loading: loadingCaja, refetch: refetchCaja, pharmacyId, setPharmacyId, cierreResumen,
+    cambiandoFarmacia, setCambiandoFarmacia,
+  } = useCaja();
 
   // El catálogo trae el stock y los lotes de la farmacia de la caja.
   const { result: fetchedProducts, loading: loadingProducts, error: errorProducts } = useGetProducts({
@@ -236,18 +239,26 @@ export default function Home() {
     return <ResumenCierreScreen data={cierreResumen} />;
   }
 
+  function elegirFarmacia(pharmId: string) {
+    setCambiandoFarmacia(false);
+    setPharmacyId(pharmId);
+    if (pharmId === pharmacyId) refetchCaja();
+  }
+
   if (!caja) {
     return (
       <AperturaCajaDialog
         open={true}
         defaultPharmacyId={pharmacyId ?? undefined}
-        onSuccess={(pharmId) => {
-          setPharmacyId(pharmId);
-          if (pharmId === pharmacyId) refetchCaja();
-        }}
+        onSuccess={elegirFarmacia}
       />
     );
   }
+
+  // Cambio de sucursal con la caja abierta: la caja de la sucursal actual se queda abierta
+  // (otra computadora puede seguir usándola). Los carritos traen productos y lotes de esta
+  // farmacia, así que primero hay que cobrarlos o vaciarlos.
+  const carritosConProductos = carts.some((c) => c.items.length > 0);
 
   return (
     <div className="flex h-full flex-col">
@@ -310,6 +321,20 @@ export default function Home() {
         onSelect={handleLotPicked}
         onClose={() => setPendingLot(null)}
       />
+
+      {cambiandoFarmacia && (
+        <AperturaCajaDialog
+          open={true}
+          currentPharmacyId={caja.pharmacy?.documentId}
+          bloqueo={
+            carritosConProductos
+              ? "Tienes productos en los carritos. Cóbralos o vacíalos antes de cambiar de sucursal: sus lotes y existencias son de esta farmacia."
+              : undefined
+          }
+          onSuccess={elegirFarmacia}
+          onCancel={() => setCambiandoFarmacia(false)}
+        />
+      )}
     </div>
   );
 }
