@@ -2,37 +2,23 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Receipt, Package, ArrowLeft, LogOut, Settings, RotateCcw, ShoppingBag, Vault, FileText, CalendarClock, Warehouse, ArrowLeftRight, ScanSearch } from "lucide-react";
+import { ArrowLeft, LogOut, Settings } from "lucide-react";
 import { clearAuth } from "@/lib/auth";
-
-// Dos bloques: lo que pasa en caja (ventas, dinero) y lo que hay en anaqueles (inventario).
-const navGroups = [
-  {
-    title: "Ventas",
-    items: [
-      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/admin/ventas", label: "Historial de Ventas", icon: Receipt },
-      { href: "/admin/cajas", label: "Historial de Cajas", icon: Vault },
-      { href: "/admin/devoluciones", label: "Devoluciones", icon: RotateCcw },
-      { href: "/admin/facturas", label: "Facturas", icon: FileText },
-    ],
-  },
-  {
-    title: "Inventario",
-    items: [
-      { href: "/admin/compras", label: "Compras", icon: ShoppingBag },
-      { href: "/admin/productos", label: "Productos", icon: Package },    
-      { href: "/admin/traspasos", label: "Traspasos", icon: ArrowLeftRight },
-      { href: "/admin/stock", label: "Stock por farmacia", icon: Warehouse },
-      { href: "/admin/caducidades", label: "Caducidades", icon: CalendarClock },
-      { href: "/admin/lotes", label: "Rastreo de lotes", icon: ScanSearch },
-    ],
-  },
-];
+import { usePermisos } from "@/lib/permisos-context";
+import { GRUPOS_ADMIN, seccionPermitida } from "@/lib/admin-secciones";
 
 export function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { listo, puede } = usePermisos();
+
+  // Solo las secciones que el rol puede abrir; un grupo sin ninguna no se pinta. Mientras se
+  // cargan los permisos no se muestra nada, para no enseñar secciones que luego desaparecen.
+  const grupos = listo
+    ? GRUPOS_ADMIN.map((g) => ({ ...g, items: g.items.filter((s) => seccionPermitida(s, puede)) })).filter(
+        (g) => g.items.length > 0,
+      )
+    : [];
 
   function handleLogout() {
     clearAuth();
@@ -49,7 +35,7 @@ export function AdminSidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 space-y-4 overflow-y-auto p-3">
-        {navGroups.map((group) => (
+        {grupos.map((group) => (
           <div key={group.title} className="space-y-1">
             <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground/70">
               {group.title}

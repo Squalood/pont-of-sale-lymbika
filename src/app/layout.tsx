@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Navbar } from "@/components/navbar";
 import { ForbiddenProvider } from "@/lib/forbidden-context";
 import { CajaProvider } from "@/lib/caja-context";
+import { PermisosProvider } from "@/lib/permisos-context";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -32,13 +33,15 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} flex h-screen flex-col overflow-hidden antialiased`}
       >
         <ForbiddenProvider>
-          <CajaProvider>
-            <Navbar />
-            <main className="flex-1 flex flex-col overflow-hidden">
-              {children}
-            </main>
-            <Toaster position="bottom-right" richColors />
-          </CajaProvider>
+          <PermisosProvider>
+            <CajaProvider>
+              <Navbar />
+              <main className="flex-1 flex flex-col overflow-hidden">
+                {children}
+              </main>
+              <Toaster position="bottom-right" richColors />
+            </CajaProvider>
+          </PermisosProvider>
         </ForbiddenProvider>
       </body>
     </html>

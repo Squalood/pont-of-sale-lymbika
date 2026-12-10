@@ -45,6 +45,12 @@ interface AperturaCajaDialogProps {
   currentPharmacyId?: string;
   /** Si viene, no deja elegir: muestra el motivo y solo el botón de cancelar. */
   bloqueo?: string;
+  /**
+   * El rol no puede cambiar de sucursal: el selector se queda en `defaultPharmacyId`.
+   * Si la computadora aún no tiene farmacia (o la guardada ya no está activa) sí deja elegir,
+   * para no dejar a nadie sin poder abrir caja.
+   */
+  fijarFarmacia?: boolean;
 }
 
 export function AperturaCajaDialog({
@@ -54,6 +60,7 @@ export function AperturaCajaDialog({
   onCancel,
   currentPharmacyId,
   bloqueo,
+  fijarFarmacia = false,
 }: AperturaCajaDialogProps) {
   const cambiando = !!onCancel;
   const [fondoInicial, setFondoInicial] = useState("");
@@ -110,6 +117,9 @@ export function AperturaCajaDialog({
       )
       .finally(() => setChecking(false));
   }
+
+  const farmaciaFija =
+    fijarFarmacia && !!defaultPharmacyId && pharmacies.some((p) => p.documentId === defaultPharmacyId);
 
   // Una farmacia que no acepta dólares no necesita tipo de cambio: la caja lo guarda vacío.
   const pideTipoCambio = resolvePosConfig(
@@ -191,7 +201,7 @@ export function AperturaCajaDialog({
         <div className={checking || bloqueo ? "hidden" : "space-y-5 py-2"}>
           <div className="space-y-2">
             <Label>Farmacia</Label>
-            <Select value={pharmacyId} onValueChange={handlePharmacyChange}>
+            <Select value={pharmacyId} onValueChange={handlePharmacyChange} disabled={farmaciaFija}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Selecciona una farmacia" />
               </SelectTrigger>
@@ -204,6 +214,13 @@ export function AperturaCajaDialog({
                 ))}
               </SelectContent>
             </Select>
+
+            {farmaciaFija && (
+              <p className="text-xs text-muted-foreground">
+                Esta computadora está asignada a esta farmacia. Para cambiarla, pide ayuda a un
+                administrador.
+              </p>
+            )}
 
             {errorFarmacias && (
               <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

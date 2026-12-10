@@ -10,6 +10,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { clearAuth, getUser, AuthUser } from "@/lib/auth";
 import { useForbidden } from "@/lib/forbidden-context";
 import { useCaja } from "@/lib/caja-context";
+import { PERMISO_CAMBIAR_SUCURSAL, usePermisos } from "@/lib/permisos-context";
+import { SECCIONES_ADMIN, seccionPermitida } from "@/lib/admin-secciones";
 import { CierreCajaDialog } from "@/components/cierre-caja-dialog";
 import { fmtMoney } from "@/lib/format";
 
@@ -20,6 +22,9 @@ export function Navbar() {
   const [mounted, setMounted] = useState(false);
   const { isForbidden } = useForbidden();
   const { caja, efectivo, setCambiandoFarmacia } = useCaja();
+  const { listo: permisosListos, puede } = usePermisos();
+  // "Admin" lleva a la primera sección que el rol puede abrir; sin ninguna, no se muestra.
+  const primeraSeccion = permisosListos ? SECCIONES_ADMIN.find((s) => seccionPermitida(s, puede)) : undefined;
   const [cierreOpen, setCierreOpen] = useState(false);
 
   useEffect(() => {
@@ -90,9 +95,9 @@ export function Navbar() {
       </div>
 
       <div className="flex items-center gap-2">
-          {/* Solo en la pantalla de venta (ahí vive el diálogo) y para quien puede usar el POS:
-              con 403 tampoco podría leer farmacias ni cajas. */}
-          {caja && !isForbidden && pathname === "/" && (
+          {/* Solo en la pantalla de venta (ahí vive el diálogo) y para el rol con la casilla
+              Pos-stock → cambiarSucursal en Strapi (un cajero se queda en su farmacia). */}
+          {caja && !isForbidden && pathname === "/" && puede(PERMISO_CAMBIAR_SUCURSAL) && (
             <Button
               variant="ghost"
               size="sm"
@@ -114,8 +119,8 @@ export function Navbar() {
               Cerrar Caja
             </Button>
           )}
-          {!isForbidden && (
-            <Link href="/admin/dashboard">
+          {!isForbidden && primeraSeccion && (
+            <Link href={primeraSeccion.href}>
               <Button
                 variant="ghost"
                 size="sm"

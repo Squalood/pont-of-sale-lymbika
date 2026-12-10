@@ -77,7 +77,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       throw new StockApiError(
         403,
         "FORBIDDEN",
-        `Sin permiso para "${action}". En Strapi: Settings → Users & Permissions → Roles → Authenticated → Pos-stock, habilita esa acción.`
+        `Sin permiso para "${action}". En Strapi: Settings → Users & Permissions → Roles → (rol del usuario: Cajero u Operador) → Pos-stock, habilita esa acción.`
       );
     }
     throw new StockApiError(0, "NETWORK", "No se pudo conectar con el servidor. Revisa la conexión o que el backend esté arriba.");
