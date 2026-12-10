@@ -13,7 +13,10 @@ export async function fetchCajaAbierta(pharmacyDocumentId?: string): Promise<Caj
     url += `&filters[pharmacy][documentId][$eq]=${pharmacyDocumentId}`;
   }
   const res = await authFetch(url);
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => null);
+    throw new Error(errorData?.error?.message || `Error ${res.status}`);
+  }
   const json = await res.json();
   const cajas: CajaType[] = json.data;
   return cajas.length > 0 ? cajas[0] : null;

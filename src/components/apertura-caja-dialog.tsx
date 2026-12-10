@@ -17,14 +17,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Info } from "lucide-react";
+import { Loader2, Info, AlertTriangle, RotateCw } from "lucide-react";
 import { postCaja } from "@/api/postCaja";
 import { fetchCajaAbierta } from "@/api/getCajaAbierta";
 import { fetchPharmacies } from "@/api/getPharmacies";
-import { getUser } from "@/lib/auth";
+import { ForbiddenError, getUser } from "@/lib/auth";
 import { PharmacyType } from "@/types/pharmacy";
 import { fmtMoney } from "@/lib/format";
 import { resolvePosConfig } from "@/lib/pos-config";
+
+/** Texto para el operador: el 403 llega como ForbiddenError con mensaje "403", que no dice nada. */
+function describirError(err: unknown): string {
+  if (err instanceof ForbiddenError) return "tu usuario no tiene permiso para esta consulta";
+  return err instanceof Error ? err.message : "error desconocido";
+}
 
 interface AperturaCajaDialogProps {
   open: boolean;
@@ -58,6 +64,9 @@ export function AperturaCajaDialog({
   const [error, setError] = useState<string | null>(null);
   const [pharmacies, setPharmacies] = useState<PharmacyType[]>([]);
   const [pharmacyId, setPharmacyId] = useState<string>(defaultPharmacyId ?? "");
+  const [cargandoFarmacias, setCargandoFarmacias] = useState(true);
+  const [errorFarmacias, setErrorFarmacias] = useState<string | null>(null);
+  const [intentoFarmacias, setIntentoFarmacias] = useState(0);
 
   // Auto-check al abrir: si defaultPharmacyId tiene caja, conectar directo
   useEffect(() => {
@@ -69,19 +78,25 @@ export function AperturaCajaDialog({
     setChecking(true);
     fetchCajaAbierta(defaultPharmacyId)
       .then((existente) => { if (existente) onSuccess(defaultPharmacyId); })
-      .catch(() => {})
+      .catch((err) =>
+        setError(`No se pudo revisar si esta farmacia ya tiene caja abierta: ${describirError(err)}.`),
+      )
       .finally(() => setChecking(false));
   }, [open, onSuccess, defaultPharmacyId]);
 
+  // Antes el error se tragaba y el selector quedaba vacío sin explicación.
   useEffect(() => {
     if (!open) return;
+    setCargandoFarmacias(true);
+    setErrorFarmacias(null);
     fetchPharmacies()
       .then((data) => {
         setPharmacies(data);
         if (data.length === 1) setPharmacyId(data[0].documentId);
       })
-      .catch(() => {});
-  }, [open]);
+      .catch((err) => setErrorFarmacias(describirError(err)))
+      .finally(() => setCargandoFarmacias(false));
+  }, [open, intentoFarmacias]);
 
   function handlePharmacyChange(id: string) {
     setPharmacyId(id);
@@ -90,7 +105,9 @@ export function AperturaCajaDialog({
     setChecking(true);
     fetchCajaAbierta(id)
       .then((existente) => { if (existente) setCajaYaAbierta(true); })
-      .catch(() => {})
+      .catch((err) =>
+        setError(`No se pudo revisar si esta farmacia ya tiene caja abierta: ${describirError(err)}.`),
+      )
       .finally(() => setChecking(false));
   }
 
@@ -187,6 +204,34 @@ export function AperturaCajaDialog({
                 ))}
               </SelectContent>
             </Select>
+
+            {errorFarmacias && (
+              <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <p>
+                    No se pudieron cargar las farmacias: {errorFarmacias}. Sin la lista no se
+                    puede abrir ni cambiar de caja.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1.5 border-red-300 text-red-700 hover:bg-red-100"
+                    onClick={() => setIntentoFarmacias((n) => n + 1)}
+                    disabled={cargandoFarmacias}
+                  >
+                    <RotateCw className={`h-3.5 w-3.5 ${cargandoFarmacias ? "animate-spin" : ""}`} />
+                    Reintentar
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {!errorFarmacias && !cargandoFarmacias && pharmacies.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No hay farmacias activas. Revisa en Strapi que alguna tenga estado &quot;activo&quot;.
+              </p>
+            )}
           </div>
 
           {cajaYaAbierta ? (
