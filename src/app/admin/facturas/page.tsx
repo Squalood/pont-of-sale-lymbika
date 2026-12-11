@@ -3,12 +3,17 @@
 import { useState } from "react";
 import { useGetFacturas } from "@/api/getFacturas";
 import { HistorialEstado } from "@/components/admin/historial-estado";
+import { useAlcanceSucursal } from "@/hooks/useAlcanceSucursal";
 import { FacturasTable } from "@/components/admin/facturas-table";
 import { NewInvoiceDialog } from "@/components/admin/new-invoice-dialog";
 import type { FacturaType } from "@/types/factura";
 
 export default function FacturasPage() {
-  const { result: facturas, loading, error, refetch } = useGetFacturas();
+  const alcance = useAlcanceSucursal();
+  const { result: facturas, loading, error, refetch } = useGetFacturas({
+    pharmacyDocId: alcance.pharmacyDocId,
+    enabled: alcance.listo && !alcance.sinSucursal,
+  });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<FacturaType | null>(null);
   const [openCount, setOpenCount] = useState(0);
@@ -29,8 +34,9 @@ export default function FacturasPage() {
     <div className="space-y-4 flex-1 min-h-0 overflow-y-auto">
       <h1 className="text-2xl font-bold">Facturas</h1>
 
-      <HistorialEstado loading={loading} error={error}>
+      <HistorialEstado loading={loading} error={error} sinSucursal={alcance.sinSucursal}>
         <FacturasTable
+          sucursalFija={alcance.sucursal}
           facturas={facturas}
           onNuevaFactura={openNueva}
           onEditar={openEditar}

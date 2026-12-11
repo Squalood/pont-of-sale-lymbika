@@ -40,6 +40,7 @@ import {
   resumenPago,
   tieneDetallePorLinea,
 } from "@/lib/factura-pago";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -123,6 +124,8 @@ function DatePickerField({ value, onChange }: { value: Date; onChange: (d: Date)
 // ── FacturaDetailDialog ───────────────────────────────────────────────────────
 
 export function FacturaDetailDialog({ factura, open, onClose, onUpdated, onEdit }: FacturaDetailDialogProps) {
+  // Pago, restablecer y editar borrador escriben la factura: sin Factura → update no se muestran.
+  const puedeEditarFactura = usePermisos().puede(permisoApi("factura", "update"));
   // null = no se está registrando pago; si no, las líneas marcadas en el formulario.
   const [marcadas, setMarcadas] = useState<Set<number> | null>(null);
   const [fechaNueva, setFechaNueva] = useState<Date>(new Date());
@@ -500,9 +503,11 @@ export function FacturaDetailDialog({ factura, open, onClose, onUpdated, onEdit 
                   </div>
                 </div>
               ) : (
-                <Button variant="outline" size="sm" onClick={abrirPago}>
-                  {estadoPago === "pendiente" ? "Registrar pago" : "Editar pago"}
-                </Button>
+                puedeEditarFactura && (
+                  <Button variant="outline" size="sm" onClick={abrirPago}>
+                    {estadoPago === "pendiente" ? "Registrar pago" : "Editar pago"}
+                  </Button>
+                )
               )}
             </div>
           )}
@@ -532,13 +537,13 @@ export function FacturaDetailDialog({ factura, open, onClose, onUpdated, onEdit 
                 Reimprimir
               </Button>
             )}
-            {restablecible && (
+            {restablecible && puedeEditarFactura && (
               <Button variant="outline" onClick={() => setConfirmRestablecer(true)}>
                 <Undo2 className="h-4 w-4" />
                 Restablecer a borrador
               </Button>
             )}
-            {esBorrador && (
+            {esBorrador && puedeEditarFactura && (
               <Button onClick={() => onEdit?.(factura)}>
                 <Pencil className="h-4 w-4" />
                 Editar borrador

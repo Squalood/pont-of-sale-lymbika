@@ -36,6 +36,8 @@ import { ventaPagoPartes } from "@/lib/checkout-math";
 import { inRange, resolveRange, type Period } from "@/lib/date-range";
 import { csvStamp, downloadCSV } from "@/lib/csv";
 import { fmtFolio, fmtMoney } from "@/lib/format";
+import { PERMISO_EXPORTAR_CSV, usePermisos } from "@/lib/permisos-context";
+import { SucursalFilter, type SucursalOpcion } from "@/components/admin/sucursal-filter";
 
 const PAGE_SIZE = 20;
 const DEFAULT_PERIOD: Period = "hoy";
@@ -75,9 +77,11 @@ function parseSearch(raw: string): { folio: string | null; term: string | null }
 
 interface SalesTableProps {
   ventas: VentaType[];
+  /** Sin Pos-admin → verTodasSucursales: el filtro de sucursal se muestra fijo en esta. */
+  sucursalFija?: SucursalOpcion | null;
 }
 
-export function SalesTable({ ventas }: SalesTableProps) {
+export function SalesTable({ ventas, sucursalFija }: SalesTableProps) {
   const [period, setPeriod] = useState<Period>(DEFAULT_PERIOD);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [search, setSearch] = useState("");
@@ -174,6 +178,9 @@ export function SalesTable({ ventas }: SalesTableProps) {
     return "Mostrador";
   }
 
+  // Los botones de CSV solo con la casilla Pos-admin → exportarCSV.
+  const puedeCSV = usePermisos().puede(PERMISO_EXPORTAR_CSV);
+
   function exportCSV() {
     downloadCSV(
       `ventas_${csvStamp(range.from, range.to)}.csv`,
@@ -211,21 +218,7 @@ export function SalesTable({ ventas }: SalesTableProps) {
           onChange={(e) => handleSearch(e.target.value)}
           className="w-56"
         />
-        {pharmacias.length > 1 && (
-          <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
-            <SelectTrigger className="w-44">
-              <SelectValue placeholder="Sucursal" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={TODAS}>Todas las sucursales</SelectItem>
-              {pharmacias.map((p) => (
-                <SelectItem key={p.documentId} value={p.documentId}>
-                  {p.nombre}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        <SucursalFilter pharmacias={pharmacias} value={pharmacyFilter} onChange={handlePharmacy} fija={sucursalFija} />
         <Select value={operadorFilter} onValueChange={handleOperador}>
           <SelectTrigger className="w-44">
             <SelectValue placeholder="Operador" />
@@ -250,10 +243,12 @@ export function SalesTable({ ventas }: SalesTableProps) {
           </SelectContent>
         </Select>
         <div className="ml-auto">
-          <Button variant="outline" onClick={exportCSV} disabled={filteredVentas.length === 0}>
-            <Download className="mr-1.5 h-4 w-4" />
-            CSV
-          </Button>
+          {puedeCSV && (
+            <Button variant="outline" onClick={exportCSV} disabled={filteredVentas.length === 0}>
+              <Download className="mr-1.5 h-4 w-4" />
+              CSV
+            </Button>
+          )}
         </div>
       </PeriodFilter>
 

@@ -24,6 +24,7 @@ import {
 } from "@/lib/pricing";
 import { urlImagen } from "@/lib/media";
 import { strapiProductUrl } from "@/lib/strapi-links";
+import { usePermisos } from "@/lib/permisos-context";
 import {
   Table,
   TableBody,
@@ -100,6 +101,9 @@ export function ProductsTable() {
   const membershipName = useMembershipName();
   const [searchInput, setSearchInput] = useState("");
   const [editingRow, setEditingRow] = useState<string | null>(null);
+  // Sin Product → update (p. ej. el cajero) la tabla es de consulta: sin lápiz ni enlace a Strapi.
+  const { puede } = usePermisos();
+  const puedeEditar = puede("api::product.product.update");
   const [draft, setDraft] = useState<RowDraft | null>(null);
   const [rowSaving, setRowSaving] = useState(false);
 
@@ -386,16 +390,18 @@ export function ProductsTable() {
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate" title={product.productName}>{product.productName}</span>
-                        <a
-                          href={strapiProductUrl(product.documentId)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Abrir producto en Strapi"
-                          className="shrink-0 text-muted-foreground hover:text-primary"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                        <CopiarPromptFicha product={product} />
+                        {puedeEditar && (
+                          <a
+                            href={strapiProductUrl(product.documentId)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir producto en Strapi"
+                            className="shrink-0 text-muted-foreground hover:text-primary"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        {puede("api::export.export.fichaPrompt") && <CopiarPromptFicha product={product} />}
                       </div>
                       {product.sku && (
                         <span className="text-xs text-muted-foreground">{product.sku}</span>
@@ -556,14 +562,16 @@ export function ProductsTable() {
                           </Button>
                         </>
                       ) : (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => startEdit(product)}
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        >
-                          <SquarePen className="h-4 w-4" />
-                        </Button>
+                        puedeEditar && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => startEdit(product)}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          >
+                            <SquarePen className="h-4 w-4" />
+                          </Button>
+                        )
                       )}
                     </div>
                   </TableCell>

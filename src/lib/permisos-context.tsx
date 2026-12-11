@@ -14,10 +14,27 @@ import { getToken } from "@/lib/auth";
  * vez de quedarse sin menú.
  */
 /**
- * Casilla Pos-stock → cambiarSucursal del rol: puede elegir otra farmacia (botón "Cambiar
- * sucursal" y selector de la apertura). Sin ella, la computadora se queda en su farmacia.
+ * Casilla Caja-pos → cambiarSucursal del rol: ve el botón "Cambiar sucursal" del navbar para
+ * pasar a otra farmacia con la caja abierta. Solo ese botón: al abrir caja siempre se puede
+ * elegir farmacia.
  */
-export const PERMISO_CAMBIAR_SUCURSAL = "api::pos-stock.permisos.cambiarSucursal";
+export const PERMISO_CAMBIAR_SUCURSAL = "api::caja-pos.caja-pos.cambiarSucursal";
+
+/**
+ * Casilla Pos-admin → verTodasSucursales: ve los historiales (ventas, cajas, devoluciones,
+ * facturas, compras) de
+ * todas las farmacias. Sin ella, solo los de la farmacia de su computadora (`useAlcanceSucursal`).
+ */
+export const PERMISO_VER_TODAS_SUCURSALES = "api::pos-admin.pos-admin.verTodasSucursales";
+
+/**
+ * Casilla Pos-admin → exportarCSV: ve los botones de descargar CSV (historiales, dashboard,
+ * caducidades, rastreo de lotes). El CSV del catálogo de Productos va con export.exportProducts.
+ */
+export const PERMISO_EXPORTAR_CSV = "api::pos-admin.pos-admin.exportarCSV";
+
+/** Acción de Users & Permissions de un content type: permisoApi("venta-pos", "update"). */
+export const permisoApi = (contentType: string, accion: string) => `api::${contentType}.${contentType}.${accion}`;
 
 interface PermisosContextType {
   /** Ya se sabe qué puede el usuario (o falló la consulta y se muestra todo). */

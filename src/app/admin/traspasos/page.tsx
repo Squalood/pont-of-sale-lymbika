@@ -6,11 +6,14 @@ import { TransfersHistory } from "@/components/admin/transfers-history";
 import { BODEGA } from "@/components/admin/location-select";
 import { usePharmacies } from "@/hooks/usePharmacies";
 import { useCaja } from "@/lib/caja-context";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 export default function TraspasosPage() {
   const { pharmacies } = usePharmacies();
   const { caja } = useCaja();
   const { result, loading, error, refetch } = useGetTransfers();
+  // Sin Pos-stock → transfer solo se ve el historial.
+  const puedeTraspasar = usePermisos().puede(permisoApi("pos-stock", "transfer"));
 
   return (
     <div className="flex-1 min-h-0 space-y-6 overflow-y-auto">
@@ -23,11 +26,13 @@ export default function TraspasosPage() {
         </p>
       </div>
 
-      <TransferForm
-        pharmacies={pharmacies}
-        defaultTo={caja?.pharmacy?.documentId ?? BODEGA}
-        onDone={refetch}
-      />
+      {puedeTraspasar && (
+        <TransferForm
+          pharmacies={pharmacies}
+          defaultTo={caja?.pharmacy?.documentId ?? BODEGA}
+          onDone={refetch}
+        />
+      )}
 
       <div className="space-y-2">
         <h2 className="text-lg font-semibold">Historial</h2>

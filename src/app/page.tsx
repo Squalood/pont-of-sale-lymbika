@@ -24,7 +24,6 @@ import { Unauthorized } from "@/components/unauthorized";
 import { useForbidden } from "@/lib/forbidden-context";
 import { getUser } from "@/lib/auth";
 import { useCaja } from "@/lib/caja-context";
-import { PERMISO_CAMBIAR_SUCURSAL, usePermisos } from "@/lib/permisos-context";
 import { AperturaCajaDialog } from "@/components/apertura-caja-dialog";
 import { ResumenCierreScreen } from "@/components/resumen-cierre-screen";
 import { Loader2 } from "lucide-react";
@@ -45,7 +44,6 @@ export default function Home() {
     caja, loading: loadingCaja, refetch: refetchCaja, pharmacyId, setPharmacyId, cierreResumen,
     cambiandoFarmacia, setCambiandoFarmacia,
   } = useCaja();
-  const { puede } = usePermisos();
 
   // El catálogo trae el stock y los lotes de la farmacia de la caja.
   const { result: fetchedProducts, loading: loadingProducts, error: errorProducts } = useGetProducts({
@@ -252,7 +250,6 @@ export default function Home() {
       <AperturaCajaDialog
         open={true}
         defaultPharmacyId={pharmacyId ?? undefined}
-        fijarFarmacia={!puede(PERMISO_CAMBIAR_SUCURSAL)}
         onSuccess={elegirFarmacia}
       />
     );

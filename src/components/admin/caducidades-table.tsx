@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PERMISO_EXPORTAR_CSV, usePermisos, permisoApi } from "@/lib/permisos-context";
 
 const TODAS = "todas";
 const locKey = (l: LoteType) => l.pharmacy?.documentId ?? "bodega";
@@ -65,6 +66,8 @@ function sumUnits(lotes: LoteType[]): number {
 }
 
 export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
+  // Desechar (y la selección, que solo sirve para eso) pide Pos-stock → discardLot.
+  const puedeDesechar = usePermisos().puede(permisoApi("pos-stock", "discardLot"));
   const [tab, setTab] = useState<Tab>("vencidos");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -149,6 +152,9 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
     setSelectedIds(new Set());
     refetch();
   }
+
+  // Los botones de CSV solo con la casilla Pos-admin → exportarCSV.
+  const puedeCSV = usePermisos().puede(PERMISO_EXPORTAR_CSV);
 
   function exportCSV() {
     const stamp = today;
@@ -245,7 +251,7 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
             onChange={(e) => setSearch(e.target.value)}
             className="h-8 w-52 text-sm"
           />
-          {tab === "vencidos" && (
+          {tab === "vencidos" && puedeDesechar && (
             <Button
               variant="destructive"
               size="sm"
@@ -257,10 +263,12 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
               Desechar seleccionados ({selected.length})
             </Button>
           )}
-          <Button variant="outline" size="sm" className="gap-2" onClick={exportCSV} disabled={rows.length === 0}>
-            <Download className="h-4 w-4" />
-            Exportar CSV
-          </Button>
+          {puedeCSV && (
+            <Button variant="outline" size="sm" className="gap-2" onClick={exportCSV} disabled={rows.length === 0}>
+              <Download className="h-4 w-4" />
+              Exportar CSV
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="gap-2" onClick={refetch}>
             <RefreshCw className="h-4 w-4" />
             Recargar
@@ -273,7 +281,7 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
         <Table>
           <TableHeader className="sticky top-0 z-10 bg-muted">
             <TableRow>
-              {tab === "vencidos" && (
+              {tab === "vencidos" && puedeDesechar && (
                 <TableHead className="w-10">
                   <Checkbox
                     checked={allVisibleSelected}
@@ -320,7 +328,7 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
                 const dias = l.expirationDate ? daysUntil(l.expirationDate, today) : null;
                 return (
                   <TableRow key={l.documentId}>
-                    {tab === "vencidos" && (
+                    {tab === "vencidos" && puedeDesechar && (
                       <TableCell>
                         <Checkbox
                           checked={selectedIds.has(l.documentId)}
@@ -383,7 +391,7 @@ export function CaducidadesTable({ lotes, refetch }: CaducidadesTableProps) {
                           {l.product ? loteLocationStock(l) : "—"}
                         </TableCell>
                         <TableCell className="text-right">
-                          {tab === "vencidos" && l.product && (
+                          {tab === "vencidos" && l.product && puedeDesechar && (
                             <Button
                               variant="ghost"
                               size="sm"

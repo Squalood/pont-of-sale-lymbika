@@ -8,6 +8,7 @@ import { TopProductosChart } from "@/components/admin/dashboard/charts/top-produ
 import { VentasVsComprasChart } from "@/components/admin/dashboard/charts/ventas-vs-compras-chart";
 import type { DashboardData } from "@/lib/dashboard-aggregate";
 import { fmtInt, fmtMoney } from "@/lib/format";
+import { PERMISO_EXPORTAR_CSV, usePermisos } from "@/lib/permisos-context";
 
 interface ComprasSectionProps {
   data: DashboardData;
@@ -27,6 +28,9 @@ export function ComprasSection({
   onExportPorProducto,
 }: ComprasSectionProps) {
   const vacio = data.comprasRango.length === 0;
+  // Los botones de CSV solo con la casilla Pos-admin → exportarCSV.
+  const puedeCSV = usePermisos().puede(PERMISO_EXPORTAR_CSV);
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -39,28 +43,30 @@ export function ComprasSection({
           )}
         </div>
         {/* Mismo par que en Ventas: una fila por documento, o una por mercancía. */}
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onExport}
-            disabled={vacio}
-            title="Una fila por compra, con el total y el proveedor"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            CSV por compra
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onExportPorProducto}
-            disabled={vacio}
-            title="Una fila por renglón recibido, con lote, caducidad y costo unitario"
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            CSV por producto comprado
-          </Button>
-        </div>
+        {puedeCSV && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onExport}
+              disabled={vacio}
+              title="Una fila por compra, con el total y el proveedor"
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              CSV por compra
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onExportPorProducto}
+              disabled={vacio}
+              title="Una fila por renglón recibido, con lote, caducidad y costo unitario"
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              CSV por producto comprado
+            </Button>
+          </div>
+        )}
       </div>
 
       {sucursal && (

@@ -32,6 +32,8 @@ import { folioVisible } from "@/lib/factura-folio";
 import { fmtDateShort, inRange, resolveRange, type Period } from "@/lib/date-range";
 import { csvStamp, downloadCSV } from "@/lib/csv";
 import { fmtMoney } from "@/lib/format";
+import { PERMISO_EXPORTAR_CSV, usePermisos, permisoApi } from "@/lib/permisos-context";
+import { SucursalFilter, type SucursalOpcion } from "@/components/admin/sucursal-filter";
 
 const PAGE_SIZE = 20;
 // Facturas hay pocas y las pendientes de cobro pueden ser de meses atrás.
@@ -74,9 +76,12 @@ interface FacturasTableProps {
   facturas: FacturaType[];
   onNuevaFactura: () => void;
   onEditar: (factura: FacturaType) => void;
+  /** Sin Pos-admin → verTodasSucursales: el filtro de sucursal se muestra fijo en esta. */
+  sucursalFija?: SucursalOpcion | null;
 }
 
-export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEditar }: FacturasTableProps) {
+export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEditar, sucursalFija }: FacturasTableProps) {
+  const puedeCrearFactura = usePermisos().puede(permisoApi("factura", "create"));
   // Copia local para reflejar al instante lo que cambia el detalle (marcar pagada, etc.) sin
   // volver a pedir todo. Cuando la página trae datos nuevos (refetch), la copia se reemplaza.
   const [facturas, setFacturas] = useState<FacturaType[]>(initialFacturas);
@@ -204,6 +209,9 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
     setSelected((prev) => (prev?.documentId === documentId ? { ...prev, ...patch } : prev));
   }
 
+  // Los botones de CSV solo con la casilla Pos-admin → exportarCSV.
+  const puedeCSV = usePermisos().puede(PERMISO_EXPORTAR_CSV);
+
   function exportCSV() {
     downloadCSV(
       `facturas_${csvStamp(range.from, range.to)}.csv`,
@@ -259,21 +267,7 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
           onChange={(e) => handleSearch(e.target.value)}
           className="w-56"
         />
-        {showSucursal && (
-          <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
-            <SelectTrigger className="w-44">
-              <SelectValue placeholder="Sucursal" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={TODAS}>Todas las sucursales</SelectItem>
-              {pharmacias.map((p) => (
-                <SelectItem key={p.documentId} value={p.documentId}>
-                  {p.nombre}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        <SucursalFilter pharmacias={pharmacias} value={pharmacyFilter} onChange={handlePharmacy} fija={sucursalFija} />
         <Select value={estadoFilter} onValueChange={handleEstado}>
           <SelectTrigger className="w-40">
             <SelectValue placeholder="Estado" />
@@ -297,14 +291,18 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
           </SelectContent>
         </Select>
         <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" onClick={exportCSV} disabled={filtered.length === 0}>
-            <Download className="mr-1.5 h-4 w-4" />
-            CSV
-          </Button>
-          <Button onClick={onNuevaFactura}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            Nueva factura
-          </Button>
+          {puedeCSV && (
+            <Button variant="outline" onClick={exportCSV} disabled={filtered.length === 0}>
+              <Download className="mr-1.5 h-4 w-4" />
+              CSV
+            </Button>
+          )}
+          {puedeCrearFactura && (
+            <Button onClick={onNuevaFactura}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Nueva factura
+            </Button>
+          )}
         </div>
       </PeriodFilter>
 

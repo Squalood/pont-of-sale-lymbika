@@ -9,6 +9,7 @@ import { ServicesTable } from "@/components/admin/services-table";
 import { ExportProductsButton } from "@/components/admin/export-products-button";
 import { ImportProductsButton } from "@/components/admin/import-products-dialog";
 import { useGetServiceRates } from "@/api/getServiceRates";
+import { usePermisos } from "@/lib/permisos-context";
 
 type Tab = "productos" | "consultas";
 
@@ -21,6 +22,11 @@ const STRAPI_COLLECTION: Record<Tab, string> = {
 export default function ProductosPage() {
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "";
   const [tab, setTab] = useState<Tab>("productos");
+  // Cada botón solo para el rol que lo puede usar: el cajero ve el catálogo, no lo administra.
+  const { puede } = usePermisos();
+  const puedeAdministrar = puede(
+    tab === "productos" ? "api::product.product.update" : "api::service-rate.service-rate.update"
+  );
   // Aquí y no en la tabla, para que la pestaña muestre el conteo antes de abrirla.
   const services = useGetServiceRates();
   // La tabla pide sus datos al montarse; después de importar se vuelve a montar para que
@@ -36,16 +42,20 @@ export default function ProductosPage() {
         <div className="flex items-center gap-2">
           {tab === "productos" && (
             <>
-              <ImportProductsButton onImported={() => setTablaVersion((v) => v + 1)} />
-              <ExportProductsButton />
+              {puede("api::export.export.importProducts") && (
+                <ImportProductsButton onImported={() => setTablaVersion((v) => v + 1)} />
+              )}
+              {puede("api::export.export.exportProducts") && <ExportProductsButton />}
             </>
           )}
-          <a href={strapiUrl} target="_blank" rel="noopener noreferrer">
-            <Button variant="outline" size="sm" className="gap-2">
-              <ExternalLink className="h-4 w-4" />
-              Administrar en Strapi
-            </Button>
-          </a>
+          {puedeAdministrar && (
+            <a href={strapiUrl} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" className="gap-2">
+                <ExternalLink className="h-4 w-4" />
+                Administrar en Strapi
+              </Button>
+            </a>
+          )}
         </div>
       </div>
 

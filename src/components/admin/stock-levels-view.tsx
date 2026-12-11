@@ -25,6 +25,7 @@ import { StockAdjustDialog, transferHref, type AdjustTarget } from "./stock-adju
 import { StockCountDialog, type CountTarget } from "./stock-count-dialog";
 import { MoveAllDialog } from "./move-all-dialog";
 import { CountSheetDialog } from "./count-sheet-dialog";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 type Filtro = "todos" | "descuadre" | "sinlotes" | "negativos" | "bajo";
 
@@ -50,6 +51,12 @@ const sinLotes = (r: Row) => r.lotsCount === 0 && r.stock !== 0;
  */
 export function StockLevelsView() {
   const { pharmacies, loading: loadingPharmacies } = usePharmacies();
+  // Cada acción con su permiso de Pos-stock; la vista y la hoja de conteo son de solo lectura.
+  const { puede } = usePermisos();
+  const puedeAjustar = puede(permisoApi("pos-stock", "adjust"));
+  const puedeCuadrar = puede(permisoApi("pos-stock", "count"));
+  const puedeTraspasar = puede(permisoApi("pos-stock", "transfer"));
+  const puedeMoverTodo = puede(permisoApi("pos-stock", "moveAll"));
   const [location, setLocation] = useState<string>(TODAS);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -202,7 +209,7 @@ export function StockLevelsView() {
           >
             <ClipboardList className="h-4 w-4" /> Hoja de conteo
           </Button>
-          {MOVE_ALL_ENABLED && (
+          {MOVE_ALL_ENABLED && puedeMoverTodo && (
             <Button
               variant="outline"
               size="sm"
@@ -213,15 +220,17 @@ export function StockLevelsView() {
               <PackageOpen className="h-4 w-4" /> Pasar bodega a farmacia
             </Button>
           )}
-          <Button
-            size="sm"
-            onClick={() => setAdjust({ target: null, location })}
-            disabled={esTodas}
-            title={esTodas ? "Elige una ubicación para corregir un producto" : undefined}
-            className="gap-2"
-          >
-            <Plus className="h-4 w-4" /> Corregir producto
-          </Button>
+          {puedeAjustar && (
+            <Button
+              size="sm"
+              onClick={() => setAdjust({ target: null, location })}
+              disabled={esTodas}
+              title={esTodas ? "Elige una ubicación para corregir un producto" : undefined}
+              className="gap-2"
+            >
+              <Plus className="h-4 w-4" /> Corregir producto
+            </Button>
+          )}
         </div>
       </div>
 
@@ -295,14 +304,14 @@ export function StockLevelsView() {
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right">
                         <div className="flex justify-end gap-1.5">
-                          {r.location !== BODEGA && (
+                          {r.location !== BODEGA && puedeTraspasar && (
                             <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
                               <Link href={transferHref(r.location, { productDocumentId: r.productDocumentId, productName: r.productName })}>
                                 <ArrowLeftRight className="h-3.5 w-3.5" /> Traspasar
                               </Link>
                             </Button>
                           )}
-                          {r.lotsCount > 0 && (
+                          {r.lotsCount > 0 && puedeCuadrar && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -312,14 +321,16 @@ export function StockLevelsView() {
                               <Scale className="h-3.5 w-3.5" /> Cuadrar
                             </Button>
                           )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 gap-1.5"
-                            onClick={() => setAdjust({ target, location: r.location })}
-                          >
-                            <SquarePen className="h-3.5 w-3.5" /> Corregir
-                          </Button>
+                          {puedeAjustar && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1.5"
+                              onClick={() => setAdjust({ target, location: r.location })}
+                            >
+                              <SquarePen className="h-3.5 w-3.5" /> Corregir
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>

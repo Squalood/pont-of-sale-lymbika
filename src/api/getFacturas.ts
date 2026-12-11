@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { authFetch } from "@/lib/auth";
+import { filtroSucursal, type HistorialOptions } from "@/api/historialOptions";
 import { FacturaType } from "@/types/factura";
 
-export function useGetFacturas() {
+export function useGetFacturas({ pharmacyDocId = null, enabled = true }: HistorialOptions = {}) {
   // `populate=*` no baja a la relación dentro del componente `items`; sin el documentId del
   // producto, editar un borrador perdería el vínculo de cada línea con el catálogo.
   const url =
@@ -11,6 +12,7 @@ export function useGetFacturas() {
     `&populate[items][populate][product][fields][1]=documentId` +
     `&populate[pharmacy]=true` +
     `&populate[venta_pos][fields][0]=documentId` +
+    filtroSucursal("pharmacy", pharmacyDocId) +
     `&sort=fecha:desc` +
     `&pagination[pageSize]=1000`;
   const [result, setResult] = useState<FacturaType[]>([]);
@@ -19,6 +21,7 @@ export function useGetFacturas() {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     (async () => {
       try {
         const res = await authFetch(url);
@@ -31,7 +34,7 @@ export function useGetFacturas() {
         setLoading(false);
       }
     })();
-  }, [url, tick]);
+  }, [url, tick, enabled]);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 

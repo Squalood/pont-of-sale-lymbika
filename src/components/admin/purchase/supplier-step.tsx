@@ -19,6 +19,7 @@ import { PharmacyType } from "@/types/pharmacy";
 /** Valor del selector de destino para la bodega central. */
 export const DESTINO_BODEGA = "bodega";
 import { NewSupplierForm } from "./new-supplier-form";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 interface SupplierStepProps {
   allProveedores: ProveedorType[];
@@ -53,6 +54,7 @@ export function SupplierStep({
   onNext,
   onClose,
 }: SupplierStepProps) {
+  const puedeCrearProveedor = usePermisos().puede(permisoApi("proveedor", "create"));
   const [showNewForm, setShowNewForm] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -85,7 +87,7 @@ export function SupplierStep({
             </Select>
           )}
 
-          {!showNewForm && (
+          {!showNewForm && puedeCrearProveedor && (
             <button
               type="button"
               className="text-xs text-primary hover:underline"

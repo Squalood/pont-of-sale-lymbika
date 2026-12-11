@@ -31,6 +31,7 @@ import { MANAGEMENT_FEE_RATE } from "@/lib/pricing";
 import { ReturnDialog } from "@/components/admin/return-dialog";
 import { InvoiceFromSaleDialog } from "@/components/admin/invoice-from-sale-dialog";
 import { fmtMoney } from "@/lib/format";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 interface SaleDetailDialogProps {
   venta: VentaType | null;
@@ -56,6 +57,14 @@ function lotLines(item: VentaItemType): { text: string; lotDocumentId: string | 
 }
 
 export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: SaleDetailDialogProps) {
+  // Solo los botones que el rol puede completar. Devolver crea la devolución, regresa el stock
+  // y, si se devuelve todo, marca la venta como cancelada: pide los tres permisos.
+  const { puede } = usePermisos();
+  const puedeFacturar = puede(permisoApi("factura", "create"));
+  const puedeDevolver =
+    puede(permisoApi("devolucion-pos", "create")) &&
+    puede(permisoApi("pos-stock", "saleReturn")) &&
+    puede(permisoApi("venta-pos", "update"));
   const [returnOpen, setReturnOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const membershipName = useMembershipName();
@@ -318,11 +327,13 @@ export function SaleDetailDialog({ venta, open, onClose, onReturnComplete }: Sal
               <Printer className="h-4 w-4" />
               Reimprimir
             </Button>
-            <Button variant="default" onClick={() => setInvoiceOpen(true)}>
-              <FileText className="h-4 w-4" />
-              Generar factura
-            </Button>
-            {venta.estado === "completada" && (
+            {puedeFacturar && (
+              <Button variant="default" onClick={() => setInvoiceOpen(true)}>
+                <FileText className="h-4 w-4" />
+                Generar factura
+              </Button>
+            )}
+            {venta.estado === "completada" && puedeDevolver && (
               <Button variant="destructive" onClick={() => setReturnOpen(true)}>
                 <RotateCcw className="h-4 w-4" />
                 Devolver

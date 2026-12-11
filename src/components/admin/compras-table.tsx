@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { urlOriginal } from "@/lib/media";
 import { inRange, resolveRange, type Period } from "@/lib/date-range";
 import { fmtNum } from "@/lib/format";
+import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 const PAGE_SIZE = 20;
 const TODOS_PROVEEDORES = "todos";
@@ -119,6 +120,7 @@ interface ComprasTableProps {
 }
 
 export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
+  const puedeComprar = usePermisos().puede(permisoApi("compra-pos", "create"));
   const [period, setPeriod] = useState<Period>("hoy");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [proveedorId, setProveedorId] = useState(TODOS_PROVEEDORES);
@@ -175,10 +177,12 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold">Historial de compras</h2>
-        <Button size="sm" onClick={onNuevaCompra}>
-          <Plus className="mr-1.5 h-4 w-4" />
-          Nueva Compra
-        </Button>
+        {puedeComprar && (
+          <Button size="sm" onClick={onNuevaCompra}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            Nueva Compra
+          </Button>
+        )}
       </div>
 
       <PeriodFilter

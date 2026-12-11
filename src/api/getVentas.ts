@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { VentaType } from "@/types/venta";
 import { authFetch } from "@/lib/auth";
+import { filtroSucursal, type HistorialOptions } from "@/api/historialOptions";
 
 // populate=* NO puebla relaciones dentro de componentes: hay que pedir explícitamente
 // el `product`/`service_rate` de cada línea `venta` para que la devolución sepa a qué
@@ -27,14 +28,19 @@ export async function fetchVenta(documentId: string): Promise<VentaType> {
   return json.data;
 }
 
-export function useGetVentas() {
-  const params = [...POPULATE, "sort=fecha:desc", "pagination[pageSize]=5000"].join("&");
-  const url = `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/ventas-pos?${params}`;
+export function useGetVentas({ pharmacyDocId = null, enabled = true }: HistorialOptions = {}) {
+  const params = [
+    ...POPULATE,
+    "sort=fecha:desc",
+    "pagination[pageSize]=5000",
+  ].join("&");
+  const url = `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/ventas-pos?${params}${filtroSucursal("pharmacies", pharmacyDocId)}`;
   const [result, setResult] = useState<VentaType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     (async () => {
       try {
         const res = await authFetch(url);
@@ -47,7 +53,7 @@ export function useGetVentas() {
         setLoading(false);
       }
     })();
-  }, [url]);
+  }, [url, enabled]);
 
   return { loading, result, error };
 }

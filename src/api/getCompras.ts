@@ -3,8 +3,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { CompraType } from "@/types/compra";
 import { authFetch } from "@/lib/auth";
+import { filtroSucursal, type HistorialOptions } from "@/api/historialOptions";
 
-export function useGetCompras() {
+/** Con `pharmacyDocId`, solo las compras cuya mercancía entró a esa farmacia (sin las de bodega). */
+export function useGetCompras({ pharmacyDocId = null, enabled = true }: HistorialOptions = {}) {
   const url =
     `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/compras-pos` +
     `?populate[proveedor][fields][0]=name` +
@@ -13,6 +15,7 @@ export function useGetCompras() {
     `&populate[items][populate][product][fields][1]=productName` +
     `&populate[archivo][fields][0]=url` +
     `&populate[archivo][fields][1]=name` +
+    filtroSucursal("destination_pharmacy", pharmacyDocId) +
     `&sort=fecha:desc` +
     `&pagination[pageSize]=5000`;
 
@@ -22,6 +25,7 @@ export function useGetCompras() {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     (async () => {
       try {
         const res = await authFetch(url);
@@ -34,7 +38,7 @@ export function useGetCompras() {
         setLoading(false);
       }
     })();
-  }, [url, tick]);
+  }, [url, tick, enabled]);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 

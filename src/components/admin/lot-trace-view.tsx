@@ -15,6 +15,7 @@ import { fetchVenta } from "@/api/getVentas";
 import { fmtCaducidad } from "@/lib/venta-lotes";
 import { downloadCSV } from "@/lib/csv";
 import type { VentaType } from "@/types/venta";
+import { PERMISO_EXPORTAR_CSV, usePermisos } from "@/lib/permisos-context";
 
 const folio = (n: number | null) => (n == null ? "—" : `#${String(n).padStart(5, "0")}`);
 
@@ -67,6 +68,9 @@ export function LotTraceView({ lotDocumentId }: { lotDocumentId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [venta, setVenta] = useState<VentaType | null>(null);
   const [openingFolio, setOpeningFolio] = useState<string | null>(null);
+  // Los botones de CSV solo con la casilla Pos-admin → exportarCSV. Arriba, con los demás hooks:
+  // más abajo hay returns tempranos (cargando/error) y React exige el mismo orden de hooks.
+  const puedeCSV = usePermisos().puede(PERMISO_EXPORTAR_CSV);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,10 +199,12 @@ export function LotTraceView({ lotDocumentId }: { lotDocumentId: string }) {
             <TabsTrigger value="ventas">Ventas ({sales.length})</TabsTrigger>
             <TabsTrigger value="movimientos">Movimientos ({movements.length})</TabsTrigger>
           </TabsList>
-          <Button variant="outline" size="sm" className="gap-2" onClick={exportCSV} disabled={sales.length === 0}>
-            <Download className="h-4 w-4" />
-            CSV de ventas
-          </Button>
+          {puedeCSV && (
+            <Button variant="outline" size="sm" className="gap-2" onClick={exportCSV} disabled={sales.length === 0}>
+              <Download className="h-4 w-4" />
+              CSV de ventas
+            </Button>
+          )}
         </div>
 
         <TabsContent value="ventas" className="space-y-2">

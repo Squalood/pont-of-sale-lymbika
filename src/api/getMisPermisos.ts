@@ -6,9 +6,9 @@ export interface MisPermisos {
   permisos: string[];
 }
 
-/** Lo que el rol del usuario puede hacer según Strapi (`/api/pos-stock/mis-permisos`). */
+/** Lo que el rol del usuario puede hacer según Strapi (`/api/pos-admin/mis-permisos`). */
 export async function fetchMisPermisos(): Promise<MisPermisos> {
-  const res = await authFetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/pos-stock/mis-permisos`);
+  const res = await authFetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/pos-admin/mis-permisos`);
   if (!res.ok) {
     const errorData = await res.json().catch(() => null);
     throw new Error(errorData?.error?.message || `Error ${res.status}`);
