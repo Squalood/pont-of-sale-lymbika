@@ -106,7 +106,7 @@ export function ServicesTable({ services, loading, error }: Props) {
       );
       setEditingRow(null);
       setDraftPrice("");
-      toast.success(`${name}: precio actualizado a $${price.toLocaleString("es-AR")}`);
+      toast.success(`${name}: precio actualizado a ${fmtMoney(price)}`);
     } catch (err) {
       // La fila sigue en edición, para corregir y reintentar sin volver a teclear.
       toast.error(
@@ -312,7 +312,7 @@ export function ServicesTable({ services, loading, error }: Props) {
                         className="h-7 w-24 text-right text-sm ml-auto"
                       />
                     ) : (
-                      <span className="text-sm">${service.price.toLocaleString("es-AR")}</span>
+                      <span className="text-sm">{fmtMoney(service.price)}</span>
                     )}
                   </TableCell>
 

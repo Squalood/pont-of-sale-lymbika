@@ -1,8 +1,8 @@
 import { type DateRange } from "react-day-picker";
 
 /**
- * Periodos de las barras de filtro del admin. Extraído del patrón que repiten
- * `cajas-table`, `sales-table`, `compras-table`, `devoluciones-table` y `facturas-table`.
+ * Periodos de las barras de filtro del admin (`PeriodFilter`). Lo usan las tablas de ventas,
+ * cajas, devoluciones, facturas y compras, y el dashboard.
  */
 export type Period = "hoy" | "semana" | "mes" | "todo" | "custom";
 

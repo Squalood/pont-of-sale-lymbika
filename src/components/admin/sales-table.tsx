@@ -1,17 +1,10 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { useState, useMemo } from "react";
+import { type DateRange } from "react-day-picker";
+import { BadgePercent, Building2, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -28,34 +21,29 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { BadgePercent, Building2 } from "lucide-react";
 import { SaleDetailDialog } from "@/components/admin/sale-detail-dialog";
+import { PeriodFilter } from "@/components/admin/period-filter";
+import { TablePagination } from "@/components/admin/table-pagination";
+import { FechaHora } from "@/components/admin/fecha-hora";
+import { ResumenCifra, ResumenTabla } from "@/components/admin/resumen-tabla";
+import { PagoBadges } from "@/components/admin/pago-badges";
 import { DispensedLot, VentaItemType, VentaType } from "@/types/venta";
 import { normalize } from "@/lib/search";
 import { lineLots } from "@/lib/venta-lotes";
-import { getUser } from "@/lib/auth";
-import { useCaja } from "@/lib/caja-context";
 import { useMembershipName } from "@/api/getSiteConfig";
-import { fmtMoney } from "@/lib/format";
-import { PagoBadges } from "@/components/admin/pago-badges";
-
-interface SalesTableProps {
-  ventas: VentaType[];
-}
+import { TODAS, TODOS, useFiltrosIniciales } from "@/hooks/useFiltrosIniciales";
+import { ventaPagoPartes } from "@/lib/checkout-math";
+import { inRange, resolveRange, type Period } from "@/lib/date-range";
+import { csvStamp, downloadCSV } from "@/lib/csv";
+import { fmtFolio, fmtMoney } from "@/lib/format";
 
 const PAGE_SIZE = 20;
+const DEFAULT_PERIOD: Period = "hoy";
 
-function getPageNumbers(current: number, total: number): (number | "…")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages: (number | "…")[] = [1];
-  if (current > 3) pages.push("…");
-  for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) pages.push(i);
-  if (current < total - 2) pages.push("…");
-  pages.push(total);
-  return pages;
-}
-
-type Period = "hoy" | "semana" | "mes" | "todo";
+const ESTADO_LABEL: Record<VentaType["estado"], string> = {
+  completada: "Completada",
+  cancelada: "Cancelada",
+};
 
 /** Texto de una línea contra el que se busca: producto y número de lote, ya normalizados. */
 function lineHaystack(item: VentaItemType): string {
@@ -85,29 +73,41 @@ function parseSearch(raw: string): { folio: string | null; term: string | null }
   return { folio: /^\d+$/.test(t) ? t : null, term: normalize(t) };
 }
 
+interface SalesTableProps {
+  ventas: VentaType[];
+}
+
 export function SalesTable({ ventas }: SalesTableProps) {
-  const [period, setPeriod] = useState<Period>("hoy");
-  const [selectedVenta, setSelectedVenta] = useState<VentaType | null>(null);
-  // null = el usuario no ha elegido; se usa el operador / farmacia actual
-  const [operadorChoice, setOperadorChoice] = useState<string | null>(null);
-  const [pharmacyChoice, setPharmacyChoice] = useState<string | null>(null);
-  const [currentOperador, setCurrentOperador] = useState<string | null>(null);
-  const { pharmacyId: currentPharmacy } = useCaja();
+  const [period, setPeriod] = useState<Period>(DEFAULT_PERIOD);
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [search, setSearch] = useState("");
+  const [estadoFilter, setEstadoFilter] = useState(TODOS);
   const [page, setPage] = useState(1);
+  const [selectedVenta, setSelectedVenta] = useState<VentaType | null>(null);
   const membershipName = useMembershipName();
 
-  useEffect(() => { setCurrentOperador(getUser()?.username ?? null); }, []);
-
-  function handlePeriod(v: string) { setPeriod(v as Period); setPage(1); }
-  function handleOperador(v: string) { setOperadorChoice(v); setPage(1); }
-  function handlePharmacy(v: string) { setPharmacyChoice(v); setPage(1); }
+  function handlePeriod(p: Period) { setPeriod(p); setDateRange(undefined); setPage(1); }
   function handleSearch(v: string) { setSearch(v); setPage(1); }
+  function handlePharmacy(v: string) { setPharmacyFilter(v); setPage(1); }
+  function handleOperador(v: string) { setOperadorFilter(v); setPage(1); }
+  function handleEstado(v: string) { setEstadoFilter(v); setPage(1); }
 
-  const operadores = useMemo(() => {
-    const unique = Array.from(new Set(ventas.map((v) => v.operador).filter(Boolean)));
-    return unique.sort();
-  }, [ventas]);
+  function handleDateRange(range: DateRange | undefined) {
+    setDateRange(range);
+    if (range?.from) setPeriod("custom");
+    setPage(1);
+  }
+
+  function clearDateRange() {
+    setDateRange(undefined);
+    setPeriod(DEFAULT_PERIOD);
+    setPage(1);
+  }
+
+  const operadores = useMemo(
+    () => Array.from(new Set(ventas.map((v) => v.operador).filter(Boolean))).sort(),
+    [ventas]
+  );
 
   const pharmacias = useMemo(() => {
     const map = new Map<string, string>();
@@ -115,18 +115,11 @@ export function SalesTable({ ventas }: SalesTableProps) {
       const p = v.pharmacies?.[0];
       if (p?.documentId) map.set(p.documentId, p.nombre);
     }
-    return Array.from(map.entries()).map(([documentId, nombre]) => ({ documentId, nombre }));
+    return Array.from(map, ([documentId, nombre]) => ({ documentId, nombre }));
   }, [ventas]);
 
-  // Por defecto el actual, solo si aparece entre las opciones; si no, todos / todas
-  const operadorFilter =
-    operadorChoice ??
-    (currentOperador && operadores.includes(currentOperador) ? currentOperador : "todos");
-  const pharmacyFilter =
-    pharmacyChoice ??
-    (currentPharmacy && pharmacias.length > 1 && pharmacias.some((p) => p.documentId === currentPharmacy)
-      ? currentPharmacy
-      : "todas");
+  const { operadorFilter, pharmacyFilter, setOperadorFilter, setPharmacyFilter } =
+    useFiltrosIniciales(operadores, pharmacias);
 
   // Se normaliza una vez por carga y no en cada pulsación: son hasta 5000 ventas con sus líneas.
   const lineIndex = useMemo(() => {
@@ -144,90 +137,132 @@ export function SalesTable({ ventas }: SalesTableProps) {
     return (v.venta ?? []).filter((_, i) => hay[i]?.includes(termQuery));
   }
 
-  const filteredVentas = useMemo(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const range = useMemo(() => resolveRange(period, dateRange), [period, dateRange]);
 
-    return ventas.filter((v) => {
-      const fecha = new Date(v.fecha);
-      const matchesPeriod = (() => {
-        switch (period) {
-          case "hoy":
-            return fecha >= today;
-          case "semana": {
-            const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-            return fecha >= weekAgo;
-          }
-          case "mes": {
-            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-            return fecha >= monthStart;
-          }
-          default:
-            return true;
-        }
-      })();
-      const matchesOperador = operadorFilter === "todos" || v.operador === operadorFilter;
-      const matchesPharmacy = pharmacyFilter === "todas" || v.pharmacies?.[0]?.documentId === pharmacyFilter;
-      const matchesSearch =
-        (folioQuery === null && termQuery === null) ||
-        (folioQuery !== null && String(v.id).padStart(5, "0").includes(folioQuery)) ||
-        (termQuery !== null && (lineIndex.get(v.id) ?? []).some((h) => h.includes(termQuery)));
-      return matchesPeriod && matchesOperador && matchesPharmacy && matchesSearch;
-    });
-  }, [ventas, period, operadorFilter, pharmacyFilter, folioQuery, termQuery, lineIndex]);
+  const filteredVentas = useMemo(
+    () =>
+      ventas.filter((v) => {
+        if (!inRange(v.fecha, range)) return false;
+        if (operadorFilter !== TODOS && v.operador !== operadorFilter) return false;
+        if (pharmacyFilter !== TODAS && v.pharmacies?.[0]?.documentId !== pharmacyFilter) return false;
+        if (estadoFilter !== TODOS && v.estado !== estadoFilter) return false;
+        if (folioQuery === null && termQuery === null) return true;
+        return (
+          (folioQuery !== null && fmtFolio(v.id).includes(folioQuery)) ||
+          (termQuery !== null && (lineIndex.get(v.id) ?? []).some((h) => h.includes(termQuery)))
+        );
+      }),
+    [ventas, range, operadorFilter, pharmacyFilter, estadoFilter, folioQuery, termQuery, lineIndex]
+  );
+
+  // Las canceladas se listan pero no suman, igual que en los reportes.
+  const resumen = useMemo(() => {
+    const completadas = filteredVentas.filter((v) => v.estado === "completada");
+    return {
+      completadas: completadas.length,
+      canceladas: filteredVentas.length - completadas.length,
+      total: completadas.reduce((sum, v) => sum + v.total, 0),
+    };
+  }, [filteredVentas]);
 
   const totalPages = Math.max(1, Math.ceil(filteredVentas.length / PAGE_SIZE));
   const paginatedVentas = filteredVentas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+  function tarifa(v: VentaType): string {
+    if (v.esProveedor) return "Proveedor";
+    if (v.esMembresia) return membershipName;
+    return "Mostrador";
+  }
+
+  function exportCSV() {
+    downloadCSV(
+      `ventas_${csvStamp(range.from, range.to)}.csv`,
+      ["Folio", "Fecha", "Sucursal", "Operador", "Piezas", "Método", "Tarifa", "Subtotal", "IVA", "Total", "Estado"],
+      filteredVentas.map((v) => [
+        fmtFolio(v.id),
+        new Date(v.fecha).toLocaleString("es-MX"),
+        v.pharmacies?.[0]?.nombre ?? "",
+        v.operador ?? "",
+        (v.venta ?? []).reduce((sum, item) => sum + item.quantity, 0),
+        ventaPagoPartes(v).map((p) => p.label).join(" + "),
+        tarifa(v),
+        (v.subtotal ?? 0).toFixed(2),
+        (v.iva ?? 0).toFixed(2),
+        v.total.toFixed(2),
+        ESTADO_LABEL[v.estado],
+      ])
+    );
+  }
+
+  const colCount = termQuery ? 9 : 8;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-semibold">Historial de ventas</h2>
-        <div className="flex items-center gap-3">
-          <Input
-            placeholder="Folio, producto o lote"
-            value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-            className="w-56 h-8 text-sm"
-          />
-          {pharmacias.length > 1 && (
-            <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="Sucursal" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todas">all Farmacias</SelectItem>
-                {pharmacias.map((p) => (
-                  <SelectItem key={p.documentId} value={p.documentId}>
-                    {p.nombre}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <Select value={operadorFilter} onValueChange={handleOperador}>
-            <SelectTrigger className="w-40">
-              <SelectValue placeholder="Operador" />
+      <PeriodFilter
+        period={period}
+        dateRange={dateRange}
+        onPeriodChange={handlePeriod}
+        onDateRangeChange={handleDateRange}
+        onClear={clearDateRange}
+      >
+        <Input
+          placeholder="Folio, producto o lote"
+          value={search}
+          onChange={(e) => handleSearch(e.target.value)}
+          className="w-56"
+        />
+        {pharmacias.length > 1 && (
+          <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Sucursal" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="todos">all Operadores</SelectItem>
-              {operadores.map((op) => (
-                <SelectItem key={op} value={op}>
-                  {op}
+              <SelectItem value={TODAS}>Todas las sucursales</SelectItem>
+              {pharmacias.map((p) => (
+                <SelectItem key={p.documentId} value={p.documentId}>
+                  {p.nombre}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Tabs value={period} onValueChange={handlePeriod}>
-            <TabsList>
-              <TabsTrigger value="hoy">Hoy</TabsTrigger>
-              <TabsTrigger value="semana">Semana</TabsTrigger>
-              <TabsTrigger value="mes">Mes</TabsTrigger>
-              <TabsTrigger value="todo">Todo</TabsTrigger>
-            </TabsList>
-          </Tabs>
+        )}
+        <Select value={operadorFilter} onValueChange={handleOperador}>
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="Operador" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los operadores</SelectItem>
+            {operadores.map((op) => (
+              <SelectItem key={op} value={op}>
+                {op}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={estadoFilter} onValueChange={handleEstado}>
+          <SelectTrigger className="w-40">
+            <SelectValue placeholder="Estado" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los estados</SelectItem>
+            <SelectItem value="completada">{ESTADO_LABEL.completada}</SelectItem>
+            <SelectItem value="cancelada">{ESTADO_LABEL.cancelada}</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="ml-auto">
+          <Button variant="outline" onClick={exportCSV} disabled={filteredVentas.length === 0}>
+            <Download className="mr-1.5 h-4 w-4" />
+            CSV
+          </Button>
         </div>
-      </div>
+      </PeriodFilter>
+
+      <ResumenTabla>
+        <ResumenCifra>{resumen.completadas}</ResumenCifra> {resumen.completadas === 1 ? "venta" : "ventas"} · Total:{" "}
+        <ResumenCifra>{fmtMoney(resumen.total)}</ResumenCifra>
+        {resumen.canceladas > 0 &&
+          ` · ${resumen.canceladas} cancelada${resumen.canceladas !== 1 ? "s" : ""}`}
+      </ResumenTabla>
 
       <div className="rounded-lg border">
         <Table>
@@ -235,11 +270,11 @@ export function SalesTable({ ventas }: SalesTableProps) {
             <TableRow>
               <TableHead>Folio</TableHead>
               <TableHead>Fecha / Hora</TableHead>
-              <TableHead className="text-center"># Items</TableHead>
+              <TableHead className="text-center">Piezas</TableHead>
               {termQuery && <TableHead>Coincide</TableHead>}
-              <TableHead>Método</TableHead>
-              <TableHead>Operador</TableHead>
               <TableHead>Sucursal</TableHead>
+              <TableHead>Operador</TableHead>
+              <TableHead>Método</TableHead>
               <TableHead className="text-right">Total</TableHead>
               <TableHead className="text-center">Estado</TableHead>
             </TableRow>
@@ -247,15 +282,14 @@ export function SalesTable({ ventas }: SalesTableProps) {
           <TableBody>
             {filteredVentas.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={termQuery ? 9 : 8} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={colCount} className="py-8 text-center text-muted-foreground">
                   {search.trim()
                     ? `Ninguna venta de este período coincide con «${search.trim()}».${period !== "todo" ? " Prueba con «Todo»." : ""}`
-                    : "No hay ventas en este período"}
+                    : "No hay ventas que coincidan con los filtros"}
                 </TableCell>
               </TableRow>
             ) : (
               paginatedVentas.map((venta) => {
-                const fecha = new Date(venta.fecha);
                 const itemCount = venta.venta?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
                 return (
@@ -264,18 +298,11 @@ export function SalesTable({ ventas }: SalesTableProps) {
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => setSelectedVenta(venta)}
                   >
-                    <TableCell className="font-mono text-sm font-medium">
-                      #{String(venta.id).padStart(5, "0")}
-                    </TableCell>
+                    <TableCell className="font-mono text-sm font-medium">{fmtFolio(venta.id)}</TableCell>
                     <TableCell>
-                      <div className="text-sm font-medium">
-                        {fecha.toLocaleDateString("es-MX")}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {fecha.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
-                      </div>
+                      <FechaHora iso={venta.fecha} />
                     </TableCell>
-                    <TableCell className="text-center">{itemCount}</TableCell>
+                    <TableCell className="text-center tabular-nums">{itemCount}</TableCell>
                     {termQuery && (
                       <TableCell className="max-w-64 text-xs">
                         {matchingLines(venta).flatMap((item, i) =>
@@ -290,6 +317,12 @@ export function SalesTable({ ventas }: SalesTableProps) {
                         )}
                       </TableCell>
                     )}
+                    <TableCell className="text-sm text-muted-foreground">
+                      {venta.pharmacies?.[0]?.nombre ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {venta.operador ?? "—"}
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
                         <PagoBadges venta={venta} />
@@ -307,20 +340,12 @@ export function SalesTable({ ventas }: SalesTableProps) {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {venta.operador ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {venta.pharmacies?.[0]?.nombre ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell className="text-right font-medium tabular-nums">
                       {fmtMoney(venta.total)}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Badge
-                        variant={venta.estado === "completada" ? "default" : "destructive"}
-                      >
-                        {venta.estado}
+                      <Badge variant={venta.estado === "completada" ? "default" : "destructive"}>
+                        {ESTADO_LABEL[venta.estado]}
                       </Badge>
                     </TableCell>
                   </TableRow>
@@ -332,46 +357,12 @@ export function SalesTable({ ventas }: SalesTableProps) {
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            Pág. {page} / {totalPages} · {filteredVentas.length} ventas
-          </span>
-          <Pagination className="w-auto mx-0">
-            <PaginationContent className="gap-0">
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); setPage((p) => Math.max(1, p - 1)); }}
-                  aria-disabled={page === 1}
-                  className={page === 1 ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-              {getPageNumbers(page, totalPages).map((n, i) =>
-                n === "…" ? (
-                  <PaginationItem key={`e-${i}`}><PaginationEllipsis /></PaginationItem>
-                ) : (
-                  <PaginationItem key={n}>
-                    <PaginationLink
-                      href="#"
-                      isActive={n === page}
-                      onClick={(e) => { e.preventDefault(); setPage(n); }}
-                    >
-                      {n}
-                    </PaginationLink>
-                  </PaginationItem>
-                )
-              )}
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); setPage((p) => Math.min(totalPages, p + 1)); }}
-                  aria-disabled={page === totalPages}
-                  className={page === totalPages ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          label={`${filteredVentas.length} ${filteredVentas.length === 1 ? "venta" : "ventas"}`}
+        />
       )}
 
       <SaleDetailDialog

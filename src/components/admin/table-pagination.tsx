@@ -1,6 +1,13 @@
 "use client";
 
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -28,17 +35,46 @@ interface TablePaginationProps {
   page: number;
   totalPages: number;
   onPageChange: (page: number) => void;
-  /** Conteo del lado izquierdo, con su sustantivo: "128 compras". */
+  /** Conteo junto al número de página, con su sustantivo: "128 compras". */
   label: string;
+  /**
+   * Selector "Filas por página", opcional: solo para tablas que paginan en el servidor y
+   * dejan elegir cuántas filas pedir (productos). Las demás paginan fijo de a 20.
+   */
+  pageSize?: number;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (size: number) => void;
 }
 
-/**
- * Pie de paginación de las tablas del admin. El mismo bloque estaba repetido en
- * `cajas-table`, `products-table` y `sales-table`; esas siguen con su copia local.
- */
-export function TablePagination({ page, totalPages, onPageChange, label }: TablePaginationProps) {
+/** Pie de paginación de las tablas del admin (ventas, cajas, devoluciones, facturas, compras, productos). */
+export function TablePagination({
+  page,
+  totalPages,
+  onPageChange,
+  label,
+  pageSize,
+  pageSizeOptions,
+  onPageSizeChange,
+}: TablePaginationProps) {
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+      {pageSize !== undefined && pageSizeOptions && onPageSizeChange && (
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground whitespace-nowrap">Filas por página</span>
+          <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
+            <SelectTrigger size="sm" className="w-20">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {pageSizeOptions.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <span className="text-sm text-muted-foreground whitespace-nowrap">
         Pág. {page} / {totalPages} · {label}
       </span>

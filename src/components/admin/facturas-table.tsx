@@ -1,11 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { type DateRange } from "react-day-picker";
+import { Download, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -14,43 +22,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FacturaType } from "@/types/factura";
 import { FacturaDetailDialog } from "@/components/admin/factura-detail-dialog";
-import { EstadoFacturaBadge } from "@/components/admin/estado-factura-badge";
+import { EstadoFacturaBadge, ESTADO_FACTURA_LABEL } from "@/components/admin/estado-factura-badge";
+import { PeriodFilter } from "@/components/admin/period-filter";
+import { TablePagination } from "@/components/admin/table-pagination";
+import { ResumenCifra, ResumenTabla } from "@/components/admin/resumen-tabla";
 import { folioVisible } from "@/lib/factura-folio";
-import { fmtNum } from "@/lib/format";
+import { fmtDateShort, inRange, resolveRange, type Period } from "@/lib/date-range";
+import { csvStamp, downloadCSV } from "@/lib/csv";
+import { fmtMoney } from "@/lib/format";
 
-type Period = "hoy" | "semana" | "mes" | "todo";
-type EstadoPagoFilter = "todos" | "pendiente" | "pagada" | "pagada_parcial";
-type EstadoPago = "pendiente" | "pagada" | "pagada_parcial";
+const PAGE_SIZE = 20;
+// Facturas hay pocas y las pendientes de cobro pueden ser de meses atrás.
+const DEFAULT_PERIOD: Period = "todo";
+const TODAS = "todas";
+const TODOS = "todos";
 
-interface FacturasTableProps {
-  facturas: FacturaType[];
-  onNuevaFactura: () => void;
-  onEditar: (factura: FacturaType) => void;
-}
-
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-function isInPeriod(iso: string, period: Period): boolean {
-  const d = new Date(iso);
-  const now = new Date();
-  if (period === "todo") return true;
-  if (period === "hoy") return d.toDateString() === now.toDateString();
-  if (period === "semana") {
-    const weekAgo = new Date(now);
-    weekAgo.setDate(now.getDate() - 7);
-    return d >= weekAgo;
-  }
-  return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-}
+type EstadoPago = FacturaType["estadoPago"];
 
 const ESTADO_PAGO_LABEL: Record<EstadoPago, string> = {
   pendiente: "Pendiente",
@@ -69,23 +58,88 @@ function EstadoPagoBadge({ ep }: { ep: EstadoPago | null | undefined }) {
   return <Badge variant="secondary" className="bg-amber-100 text-amber-800 border-amber-300">{ESTADO_PAGO_LABEL[estado]}</Badge>;
 }
 
+/** Solo las emitidas cuentan: un borrador todavía no es factura y una cancelada ya no lo es. */
+function esVigente(f: FacturaType): boolean {
+  return f.estado === "emitida";
+}
+
+/** Lo que falta por cobrar de las facturas vigentes que no están pagadas por completo. */
+function porCobrar(facturas: FacturaType[]): number {
+  return facturas
+    .filter((f) => esVigente(f) && f.estadoPago !== "pagada")
+    .reduce((s, f) => s + Math.max(0, (f.total ?? 0) - (f.montoPagado ?? 0)), 0);
+}
+
+interface FacturasTableProps {
+  facturas: FacturaType[];
+  onNuevaFactura: () => void;
+  onEditar: (factura: FacturaType) => void;
+}
+
 export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEditar }: FacturasTableProps) {
+  // Copia local para reflejar al instante lo que cambia el detalle (marcar pagada, etc.) sin
+  // volver a pedir todo. Cuando la página trae datos nuevos (refetch), la copia se reemplaza.
   const [facturas, setFacturas] = useState<FacturaType[]>(initialFacturas);
-  const [period, setPeriod] = useState<Period>("todo");
-  const [estadoPagoFilter, setEstadoPagoFilter] = useState<EstadoPagoFilter>("todos");
+  const [prevInitial, setPrevInitial] = useState(initialFacturas);
+  if (prevInitial !== initialFacturas) {
+    setPrevInitial(initialFacturas);
+    setFacturas(initialFacturas);
+  }
+
+  const [period, setPeriod] = useState<Period>(DEFAULT_PERIOD);
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [search, setSearch] = useState("");
+  const [pharmacyFilter, setPharmacyFilter] = useState(TODAS);
+  const [estadoFilter, setEstadoFilter] = useState(TODOS);
+  const [estadoPagoFilter, setEstadoPagoFilter] = useState(TODOS);
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<FacturaType | null>(null);
   // Facturas marcadas para sumar (independiente de la que se abre en el detalle).
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
 
-  useMemo(() => { setFacturas(initialFacturas); }, [initialFacturas]);
+  function handlePeriod(p: Period) { setPeriod(p); setDateRange(undefined); setPage(1); }
+  function handleSearch(v: string) { setSearch(v); setPage(1); }
+  function handlePharmacy(v: string) { setPharmacyFilter(v); setPage(1); }
+  function handleEstado(v: string) { setEstadoFilter(v); setPage(1); }
+  function handleEstadoPago(v: string) { setEstadoPagoFilter(v); setPage(1); }
+
+  function handleDateRange(range: DateRange | undefined) {
+    setDateRange(range);
+    if (range?.from) setPeriod("custom");
+    setPage(1);
+  }
+
+  function clearDateRange() {
+    setDateRange(undefined);
+    setPeriod(DEFAULT_PERIOD);
+    setPage(1);
+  }
+
+  const pharmacias = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of facturas) {
+      if (f.pharmacy?.documentId) map.set(f.pharmacy.documentId, f.pharmacy.nombre);
+    }
+    return Array.from(map, ([documentId, nombre]) => ({ documentId, nombre }));
+  }, [facturas]);
+  // La tabla ya es ancha: la columna de sucursal solo aparece si hay más de una.
+  const showSucursal = pharmacias.length > 1;
+
+  const range = useMemo(() => resolveRange(period, dateRange), [period, dateRange]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return facturas.filter((f) => {
-      if (!isInPeriod(f.fecha, period)) return false;
-      // Un borrador no tiene estado de pago: solo aparece en "Todos".
-      if (estadoPagoFilter !== "todos" && (f.estado === "borrador" || (f.estadoPago ?? "pendiente") !== estadoPagoFilter)) return false;
+      if (!inRange(f.fecha, range)) return false;
+      if (pharmacyFilter !== TODAS && f.pharmacy?.documentId !== pharmacyFilter) return false;
+      if (estadoFilter !== TODOS && f.estado !== estadoFilter) return false;
+      // Un borrador no tiene estado de pago: solo aparece con "Todos los pagos".
+      if (
+        estadoPagoFilter !== TODOS &&
+        (f.estado === "borrador" || (f.estadoPago ?? "pendiente") !== estadoPagoFilter)
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         folioVisible(f.folio).toLowerCase().includes(q) ||
@@ -93,15 +147,16 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
         (f.rfc ?? "").toLowerCase().includes(q)
       );
     });
-  }, [facturas, period, estadoPagoFilter, search]);
+  }, [facturas, range, pharmacyFilter, estadoFilter, estadoPagoFilter, search]);
 
-  // Los borradores se listan pero no cuentan: todavía no son facturas.
-  const { emitidas, borradores, totales } = useMemo(() => {
-    const emitidas = filtered.filter((f) => f.estado !== "borrador");
+  const resumen = useMemo(() => {
+    const vigentes = filtered.filter(esVigente);
     return {
-      emitidas: emitidas.length,
-      borradores: filtered.length - emitidas.length,
-      totales: emitidas.reduce((s, f) => s + (f.total ?? 0), 0),
+      emitidas: vigentes.length,
+      total: vigentes.reduce((s, f) => s + (f.total ?? 0), 0),
+      porCobrar: porCobrar(filtered),
+      borradores: filtered.filter((f) => f.estado === "borrador").length,
+      canceladas: filtered.filter((f) => f.estado === "cancelada").length,
     };
   }, [filtered]);
 
@@ -112,12 +167,15 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
     return {
       count: items.length,
       total: items.reduce((s, f) => s + (f.total ?? 0), 0),
-      porCobrar: items
-        .filter((f) => f.estado === "emitida" && f.estadoPago !== "pagada")
-        .reduce((s, f) => s + Math.max(0, (f.total ?? 0) - (f.montoPagado ?? 0)), 0),
+      porCobrar: porCobrar(items),
     };
   }, [filtered, checkedIds]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  // La casilla del encabezado marca todas las filtradas, no solo las de esta página: lo que
+  // se quiere sumar suele ser "todas las pendientes de este cliente".
   const allVisibleChecked =
     filtered.length > 0 && filtered.every((f) => checkedIds.has(f.documentId));
 
@@ -146,60 +204,131 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
     setSelected((prev) => (prev?.documentId === documentId ? { ...prev, ...patch } : prev));
   }
 
+  function exportCSV() {
+    downloadCSV(
+      `facturas_${csvStamp(range.from, range.to)}.csv`,
+      [
+        "Folio",
+        "Fecha",
+        "Cliente",
+        "RFC",
+        "Uso CFDI",
+        "Forma de pago",
+        "Sucursal",
+        "Subtotal",
+        "IVA 16%",
+        "IVA 8%",
+        "Total",
+        "Pagado",
+        "Estado factura",
+        "Estado pago",
+      ],
+      filtered.map((f) => [
+        folioVisible(f.folio),
+        fmtDateShort(new Date(f.fecha)),
+        f.cliente ?? "",
+        f.rfc ?? "",
+        f.usoCfdi ?? "",
+        f.formaDePago ?? "",
+        f.pharmacy?.nombre ?? "",
+        (f.subtotal ?? 0).toFixed(2),
+        (f.iva16 ?? 0).toFixed(2),
+        (f.iva8 ?? 0).toFixed(2),
+        (f.total ?? 0).toFixed(2),
+        (f.montoPagado ?? 0).toFixed(2),
+        ESTADO_FACTURA_LABEL[f.estado],
+        f.estado === "borrador" ? "" : ESTADO_PAGO_LABEL[f.estadoPago ?? "pendiente"],
+      ])
+    );
+  }
+
+  const colCount = showSucursal ? 11 : 10;
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-semibold">Historial de facturas</h2>
-        <Button size="sm" onClick={onNuevaFactura}>
-          <Plus className="mr-1.5 h-4 w-4" />
-          Nueva Factura
-        </Button>
-      </div>
-
-      {/* Filtros: período, búsqueda y estado de pago */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <TabsList>
-            <TabsTrigger value="hoy">Hoy</TabsTrigger>
-            <TabsTrigger value="semana">Semana</TabsTrigger>
-            <TabsTrigger value="mes">Mes</TabsTrigger>
-            <TabsTrigger value="todo">Todo</TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <div className="space-y-4">
+      <PeriodFilter
+        period={period}
+        dateRange={dateRange}
+        onPeriodChange={handlePeriod}
+        onDateRangeChange={handleDateRange}
+        onClear={clearDateRange}
+      >
         <Input
-          placeholder="Buscar por folio, cliente o RFC..."
+          placeholder="Folio, cliente o RFC"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
+          onChange={(e) => handleSearch(e.target.value)}
+          className="w-56"
         />
-        <Tabs
-          value={estadoPagoFilter}
-          onValueChange={(v) => setEstadoPagoFilter(v as EstadoPagoFilter)}
-          className="ml-auto"
-        >
-          <TabsList>
-            <TabsTrigger value="todos">Todos</TabsTrigger>
-            <TabsTrigger value="pendiente">Pendientes</TabsTrigger>
-            <TabsTrigger value="pagada">Pagadas</TabsTrigger>
-            <TabsTrigger value="pagada_parcial">Pago parcial</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
+        {showSucursal && (
+          <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Sucursal" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODAS}>Todas las sucursales</SelectItem>
+              {pharmacias.map((p) => (
+                <SelectItem key={p.documentId} value={p.documentId}>
+                  {p.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Select value={estadoFilter} onValueChange={handleEstado}>
+          <SelectTrigger className="w-40">
+            <SelectValue placeholder="Estado" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los estados</SelectItem>
+            <SelectItem value="borrador">{ESTADO_FACTURA_LABEL.borrador}</SelectItem>
+            <SelectItem value="emitida">{ESTADO_FACTURA_LABEL.emitida}</SelectItem>
+            <SelectItem value="cancelada">{ESTADO_FACTURA_LABEL.cancelada}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={estadoPagoFilter} onValueChange={handleEstadoPago}>
+          <SelectTrigger className="w-40">
+            <SelectValue placeholder="Pago" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>Todos los pagos</SelectItem>
+            <SelectItem value="pendiente">{ESTADO_PAGO_LABEL.pendiente}</SelectItem>
+            <SelectItem value="pagada">{ESTADO_PAGO_LABEL.pagada}</SelectItem>
+            <SelectItem value="pagada_parcial">{ESTADO_PAGO_LABEL.pagada_parcial}</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" onClick={exportCSV} disabled={filtered.length === 0}>
+            <Download className="mr-1.5 h-4 w-4" />
+            CSV
+          </Button>
+          <Button onClick={onNuevaFactura}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            Nueva factura
+          </Button>
+        </div>
+      </PeriodFilter>
 
-      <p className="text-sm text-muted-foreground text-right">
-        {emitidas} factura{emitidas !== 1 ? "s" : ""} · Total: ${fmtNum(totales)}
-        {borradores > 0 && ` · ${borradores} borrador${borradores !== 1 ? "es" : ""}`}
-      </p>
+      <ResumenTabla>
+        <ResumenCifra>{resumen.emitidas}</ResumenCifra> factura{resumen.emitidas !== 1 ? "s" : ""} · Total:{" "}
+        <ResumenCifra>{fmtMoney(resumen.total)}</ResumenCifra>
+        {resumen.porCobrar > 0 && (
+          <>
+            {" · "}Por cobrar: <ResumenCifra>{fmtMoney(resumen.porCobrar)}</ResumenCifra>
+          </>
+        )}
+        {resumen.borradores > 0 && ` · ${resumen.borradores} borrador${resumen.borradores !== 1 ? "es" : ""}`}
+        {resumen.canceladas > 0 && ` · ${resumen.canceladas} cancelada${resumen.canceladas !== 1 ? "s" : ""}`}
+      </ResumenTabla>
 
       {seleccion.count > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2 text-sm">
           <span>
             <strong>{seleccion.count}</strong> seleccionada{seleccion.count !== 1 ? "s" : ""}
-            {" · "}Total: <strong className="tabular-nums">${fmtNum(seleccion.total)}</strong>
+            {" · "}Total: <strong className="tabular-nums">{fmtMoney(seleccion.total)}</strong>
             {seleccion.porCobrar > 0 && (
               <>
                 {" · "}Por cobrar:{" "}
-                <strong className="tabular-nums">${fmtNum(seleccion.porCobrar)}</strong>
+                <strong className="tabular-nums">{fmtMoney(seleccion.porCobrar)}</strong>
               </>
             )}
           </span>
@@ -209,7 +338,7 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
         </div>
       )}
 
-      <div className="rounded-lg border bg-white overflow-x-auto">
+      <div className="rounded-lg border overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -217,7 +346,7 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
                 <Checkbox
                   checked={allVisibleChecked}
                   onCheckedChange={toggleAll}
-                  aria-label="Seleccionar todas"
+                  aria-label="Seleccionar todas las facturas filtradas"
                   disabled={filtered.length === 0}
                 />
               </TableHead>
@@ -225,22 +354,23 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
               <TableHead>Fecha</TableHead>
               <TableHead>Cliente</TableHead>
               <TableHead>RFC</TableHead>
+              {showSucursal && <TableHead>Sucursal</TableHead>}
               <TableHead>Uso CFDI</TableHead>
               <TableHead>Forma de pago</TableHead>
               <TableHead className="text-right">Total</TableHead>
-              <TableHead>Estado factura</TableHead>
-              <TableHead>Estado pago</TableHead>
+              <TableHead className="text-center">Estado</TableHead>
+              <TableHead className="text-center">Pago</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-muted-foreground py-10">
-                  Sin facturas en este período
+                <TableCell colSpan={colCount} className="py-8 text-center text-muted-foreground">
+                  No hay facturas que coincidan con los filtros
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((f) => (
+              paginated.map((f) => (
                 <TableRow
                   key={f.documentId}
                   className="cursor-pointer hover:bg-muted/50"
@@ -254,19 +384,23 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
                       aria-label={`Seleccionar factura ${folioVisible(f.folio) || f.cliente}`}
                     />
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{folioVisible(f.folio) || "—"}</TableCell>
-                  <TableCell className="text-sm">{fmtDate(f.fecha)}</TableCell>
+                  <TableCell className="font-mono text-sm font-medium">{folioVisible(f.folio) || "—"}</TableCell>
+                  {/* Sin hora: la fecha de la factura se elige en un calendario, la hora no significa nada. */}
+                  <TableCell className="text-sm font-medium">{fmtDateShort(new Date(f.fecha))}</TableCell>
                   <TableCell className="font-medium">{f.cliente}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{f.rfc || "—"}</TableCell>
+                  {showSucursal && (
+                    <TableCell className="text-sm text-muted-foreground">{f.pharmacy?.nombre ?? "—"}</TableCell>
+                  )}
                   <TableCell className="text-xs">{f.usoCfdi || "—"}</TableCell>
                   <TableCell className="text-sm">{f.formaDePago || "—"}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
-                    ${fmtNum(f.total ?? 0)}
+                    {fmtMoney(f.total ?? 0)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-center">
                     <EstadoFacturaBadge estado={f.estado} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-center">
                     {f.estado === "borrador" ? (
                       <span className="text-muted-foreground">—</span>
                     ) : (
@@ -279,6 +413,15 @@ export function FacturasTable({ facturas: initialFacturas, onNuevaFactura, onEdi
           </TableBody>
         </Table>
       </div>
+
+      {totalPages > 1 && (
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          label={`${filtered.length} ${filtered.length === 1 ? "factura" : "facturas"}`}
+        />
+      )}
 
       <FacturaDetailDialog
         factura={selected}

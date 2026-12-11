@@ -55,15 +55,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { TablePagination } from "@/components/admin/table-pagination";
+import { fmtInt, fmtMoney } from "@/lib/format";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
@@ -94,18 +87,6 @@ const INITIAL_QUERY: ProductsQuery = {
   sortField: "createdAt",
   sortDir: "desc",
 };
-
-function getPageNumbers(current: number, total: number): (number | "…")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages: (number | "…")[] = [1];
-  if (current > 3) pages.push("…");
-  for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) {
-    pages.push(i);
-  }
-  if (current < total - 2) pages.push("…");
-  pages.push(total);
-  return pages;
-}
 
 type RowDraft = {
   price: string;
@@ -254,7 +235,7 @@ export function ProductsTable() {
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
+            <SelectItem value="all">Todos los estados</SelectItem>
             <SelectItem value="active">Activos</SelectItem>
             <SelectItem value="inactive">Inactivos</SelectItem>
           </SelectContent>
@@ -312,7 +293,7 @@ export function ProductsTable() {
           {loading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            `${total.toLocaleString("es-AR")} producto${total !== 1 ? "s" : ""}`
+            `${fmtInt(total)} producto${total !== 1 ? "s" : ""}`
           )}
         </span>
 
@@ -452,7 +433,7 @@ export function ProductsTable() {
                       />
                     ) : (
                       <span className="text-sm">
-                        {product.price != null ? `$${product.price.toLocaleString("es-AR")}` : "—"}
+                        {product.price != null ? fmtMoney(product.price) : "—"}
                       </span>
                     )}
                   </TableCell>
@@ -467,10 +448,7 @@ export function ProductsTable() {
                         const base = isEditing && draft ? parseFloat(draft.price) : product.price;
                         const tasa = isEditing && draft ? draft.impuesto : productImpuesto(product);
                         if (base == null || isNaN(base)) return "—";
-                        return `$${(base * (1 + taxRate(tasa))).toLocaleString("es-AR", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}`;
+                        return fmtMoney(base * (1 + taxRate(tasa)));
                       })()}
                     </span>
                   </TableCell>
@@ -486,7 +464,7 @@ export function ProductsTable() {
                       />
                     ) : (
                       <span className="text-sm">
-                        {product.priceMember != null ? `$${product.priceMember.toLocaleString("es-AR")}` : "—"}
+                        {product.priceMember != null ? fmtMoney(product.priceMember) : "—"}
                       </span>
                     )}
                   </TableCell>
@@ -499,7 +477,7 @@ export function ProductsTable() {
                       title="Ver y corregir el stock por ubicación en Stock por farmacia"
                       className="text-sm hover:text-primary hover:underline"
                     >
-                      {product.stock_central != null ? product.stock_central.toLocaleString("es-AR") : "—"}
+                      {product.stock_central != null ? fmtInt(product.stock_central) : "—"}
                     </Link>
                   </TableCell>
 
@@ -597,77 +575,20 @@ export function ProductsTable() {
       </div>
 
       {/* Paginación */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">
-          {total === 0
-            ? "Sin productos"
-            : `Mostrando ${from.toLocaleString("es-AR")}–${to.toLocaleString("es-AR")} de ${total.toLocaleString("es-AR")}`}
-        </span>
-
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">
-              Filas por página
-            </span>
-            <Select
-              value={String(query.pageSize)}
-              onValueChange={(v) => applyFilter({ pageSize: Number(v) })}
-            >
-              <SelectTrigger size="sm" className="w-20">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {size}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            Pág. {query.page} / {pageCount}
-          </span>
-
-          <Pagination className="w-auto mx-0">
-            <PaginationContent className="gap-0">
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); goToPage(query.page - 1); }}
-                  aria-disabled={query.page === 1}
-                  className={query.page === 1 ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-              {getPageNumbers(query.page, pageCount).map((n, i) =>
-                n === "…" ? (
-                  <PaginationItem key={`ellipsis-${i}`}>
-                    <PaginationEllipsis />
-                  </PaginationItem>
-                ) : (
-                  <PaginationItem key={n}>
-                    <PaginationLink
-                      href="#"
-                      isActive={n === query.page}
-                      onClick={(e) => { e.preventDefault(); goToPage(n); }}
-                    >
-                      {n}
-                    </PaginationLink>
-                  </PaginationItem>
-                )
-              )}
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); goToPage(query.page + 1); }}
-                  aria-disabled={query.page === pageCount}
-                  className={query.page === pageCount ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+      <div className="shrink-0">
+        <TablePagination
+          page={query.page}
+          totalPages={pageCount}
+          onPageChange={goToPage}
+          label={
+            total === 0
+              ? "Sin productos"
+              : `${fmtInt(from)}–${fmtInt(to)} de ${fmtInt(total)} productos`
+          }
+          pageSize={query.pageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onPageSizeChange={(size) => applyFilter({ pageSize: size })}
+        />
       </div>
     </div>
   );

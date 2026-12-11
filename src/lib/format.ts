@@ -19,6 +19,14 @@ export function fmtMoney(n: number): string {
   return r < 0 ? `-$${fmtNum(-r)}` : `$${fmtNum(Math.abs(r))}`;
 }
 
+/**
+ * Folio visible de un registro del POS (venta, devolución, compra): `#00012`. El buscador de
+ * cada tabla compara contra esto sin el `#`, para que "12" y "0012" encuentren el mismo.
+ */
+export function fmtFolio(id: number): string {
+  return `#${String(id).padStart(5, "0")}`;
+}
+
 export function fmtInt(n: number): string {
   return n.toLocaleString("es-MX", { maximumFractionDigits: 0 });
 }

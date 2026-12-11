@@ -38,7 +38,7 @@ export function PeriodFilter({
           </TabsList>
         </Tabs>
       ) : (
-        <Button variant="outline" size="sm" onClick={onClear} className="gap-1.5">
+        <Button variant="outline" onClick={onClear} className="gap-1.5">
           <X className="h-3.5 w-3.5" />
           Limpiar rango
         </Button>
@@ -46,9 +46,9 @@ export function PeriodFilter({
 
       <Popover>
         <PopoverTrigger asChild>
+          {/* Tamaño normal (h-9), igual que las pestañas de periodo, los selects y la búsqueda. */}
           <Button
             variant="outline"
-            size="sm"
             className={
               period === "custom" ? "border-primary text-primary" : "text-muted-foreground"
             }

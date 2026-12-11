@@ -1,22 +1,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { CalendarIcon, Download, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { type DateRange } from "react-day-picker";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -33,24 +21,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CajaDetailDialog } from "@/components/admin/caja-detail-dialog";
+import { PeriodFilter } from "@/components/admin/period-filter";
+import { TablePagination } from "@/components/admin/table-pagination";
+import { FechaHora } from "@/components/admin/fecha-hora";
+import { ResumenCifra, ResumenTabla } from "@/components/admin/resumen-tabla";
 import { CajaType } from "@/types/caja";
+import { inRange, resolveRange, type Period } from "@/lib/date-range";
+import { csvStamp, downloadCSV } from "@/lib/csv";
 import { fmtMoney } from "@/lib/format";
+import { TODAS, TODOS, useFiltrosIniciales } from "@/hooks/useFiltrosIniciales";
 
-const PAGE_SIZE = 10;
-
-function getPageNumbers(current: number, total: number): (number | "…")[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages: (number | "…")[] = [1];
-  if (current > 3) pages.push("…");
-  for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) pages.push(i);
-  if (current < total - 2) pages.push("…");
-  pages.push(total);
-  return pages;
-}
-
-function fmtDateShort(date: Date) {
-  return date.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
+const PAGE_SIZE = 20;
+// Una caja por sucursal al día: con "Hoy" casi siempre se vería una sola fila.
+const DEFAULT_PERIOD: Period = "semana";
 
 function totalDiff(caja: CajaType): number {
   return (
@@ -61,26 +44,21 @@ function totalDiff(caja: CajaType): number {
   );
 }
 
-type Period = "hoy" | "semana" | "mes" | "todo" | "custom";
-
 interface CajasTableProps {
   cajas: CajaType[];
 }
 
 export function CajasTable({ cajas }: CajasTableProps) {
-  const [period, setPeriod] = useState<Period>("semana");
+  const [period, setPeriod] = useState<Period>(DEFAULT_PERIOD);
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
-  const [estadoFilter, setEstadoFilter] = useState("todas");
-  const [pharmacyFilter, setPharmacyFilter] = useState("todas");
-  const [operadorFilter, setOperadorFilter] = useState("todos");
-  const [selectedCaja, setSelectedCaja] = useState<CajaType | null>(null);
+  const [estadoFilter, setEstadoFilter] = useState(TODOS);
   const [page, setPage] = useState(1);
+  const [selectedCaja, setSelectedCaja] = useState<CajaType | null>(null);
 
-  function handlePeriod(v: string) {
-    setPeriod(v as Period);
-    setDateRange(undefined);
-    setPage(1);
-  }
+  function handlePeriod(p: Period) { setPeriod(p); setDateRange(undefined); setPage(1); }
+  function handlePharmacy(v: string) { setPharmacyFilter(v); setPage(1); }
+  function handleOperador(v: string) { setOperadorFilter(v); setPage(1); }
+  function handleEstado(v: string) { setEstadoFilter(v); setPage(1); }
 
   function handleDateRange(range: DateRange | undefined) {
     setDateRange(range);
@@ -90,156 +68,96 @@ export function CajasTable({ cajas }: CajasTableProps) {
 
   function clearDateRange() {
     setDateRange(undefined);
-    setPeriod("semana");
+    setPeriod(DEFAULT_PERIOD);
     setPage(1);
   }
 
-  const operadores = useMemo(() => {
-    const unique = Array.from(new Set(cajas.map((c) => c.operador).filter(Boolean)));
-    return unique.sort();
-  }, [cajas]);
+  // Solo las opciones que aparecen en el historial: una que no tiene ninguna caja detrás
+  // siempre filtraría a cero.
+  const operadores = useMemo(
+    () => Array.from(new Set(cajas.map((c) => c.operador).filter(Boolean))).sort(),
+    [cajas]
+  );
 
   const pharmacias = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of cajas) {
-      const p = c.pharmacy;
-      if (p?.documentId) map.set(p.documentId, p.nombre);
+      if (c.pharmacy?.documentId) map.set(c.pharmacy.documentId, c.pharmacy.nombre);
     }
-    return Array.from(map.entries()).map(([documentId, nombre]) => ({ documentId, nombre }));
+    return Array.from(map, ([documentId, nombre]) => ({ documentId, nombre }));
   }, [cajas]);
 
-  const filteredCajas = useMemo(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Arrancan en quien usa el POS y en la farmacia de esta computadora (ver el hook).
+  const { operadorFilter, pharmacyFilter, setOperadorFilter, setPharmacyFilter } =
+    useFiltrosIniciales(operadores, pharmacias);
 
-    return cajas.filter((c) => {
-      const fecha = new Date(c.fecha);
+  const range = useMemo(() => resolveRange(period, dateRange), [period, dateRange]);
 
-      const matchesPeriod = (() => {
-        if (period === "custom" && dateRange?.from) {
-          const from = new Date(
-            dateRange.from.getFullYear(),
-            dateRange.from.getMonth(),
-            dateRange.from.getDate()
-          );
-          const to = dateRange.to
-            ? new Date(dateRange.to.getFullYear(), dateRange.to.getMonth(), dateRange.to.getDate(), 23, 59, 59)
-            : new Date(from.getTime() + 24 * 60 * 60 * 1000 - 1);
-          return fecha >= from && fecha <= to;
-        }
-        switch (period) {
-          case "hoy":
-            return fecha >= today;
-          case "semana":
-            return fecha >= new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-          case "mes":
-            return fecha >= new Date(now.getFullYear(), now.getMonth(), 1);
-          default:
-            return true;
-        }
-      })();
+  const filteredCajas = useMemo(
+    () =>
+      cajas.filter((c) => {
+        if (!inRange(c.fecha, range)) return false;
+        if (pharmacyFilter !== TODAS && c.pharmacy?.documentId !== pharmacyFilter) return false;
+        if (operadorFilter !== TODOS && c.operador !== operadorFilter) return false;
+        if (estadoFilter !== TODOS && c.estado !== estadoFilter) return false;
+        return true;
+      }),
+    [cajas, range, pharmacyFilter, operadorFilter, estadoFilter]
+  );
 
-      const matchesEstado = estadoFilter === "todas" || c.estado === estadoFilter;
-      const matchesPharmacy = pharmacyFilter === "todas" || c.pharmacy?.documentId === pharmacyFilter;
-      const matchesOperador = operadorFilter === "todos" || c.operador === operadorFilter;
-
-      return matchesPeriod && matchesEstado && matchesPharmacy && matchesOperador;
-    });
-  }, [cajas, period, dateRange, estadoFilter, pharmacyFilter, operadorFilter]);
+  const resumen = useMemo(() => {
+    const cerradas = filteredCajas.filter((c) => c.estado === "Cerrada");
+    return {
+      abiertas: filteredCajas.length - cerradas.length,
+      conDiferencias: cerradas.filter((c) => totalDiff(c) !== 0).length,
+    };
+  }, [filteredCajas]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCajas.length / PAGE_SIZE));
   const paginatedCajas = filteredCajas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   function exportCSV() {
-    const headers = [
-      "Apertura",
-      "Cierre",
-      "Farmacia",
-      "Operador",
-      "Fondo Inicial (MXN)",
-      "Estado",
-      "Cerrado por",
-      "Diferencias totales",
-    ];
-    const rows = filteredCajas.map((c) => [
-      new Date(c.fecha).toLocaleString("es-MX"),
-      c.closedAt ? new Date(c.closedAt).toLocaleString("es-MX") : "",
-      c.pharmacy?.nombre ?? "",
-      c.operador,
-      c.fondoInicial.toFixed(2),
-      c.estado,
-      c.closedBy ?? "",
-      c.estado === "Cerrada" ? totalDiff(c).toFixed(2) : "",
-    ]);
-    const csv = [headers, ...rows].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cajas_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCSV(
+      `cajas_${csvStamp(range.from, range.to)}.csv`,
+      [
+        "Apertura",
+        "Cierre",
+        "Sucursal",
+        "Operador",
+        "Cerrado por",
+        "Fondo inicial (MXN)",
+        "Diferencias totales",
+        "Estado",
+      ],
+      filteredCajas.map((c) => [
+        new Date(c.fecha).toLocaleString("es-MX"),
+        c.closedAt ? new Date(c.closedAt).toLocaleString("es-MX") : "",
+        c.pharmacy?.nombre ?? "",
+        c.operador ?? "",
+        c.closedBy ?? "",
+        c.fondoInicial.toFixed(2),
+        c.estado === "Cerrada" ? totalDiff(c).toFixed(2) : "",
+        c.estado,
+      ])
+    );
   }
-
-  const dateRangeLabel =
-    dateRange?.from
-      ? dateRange.to
-        ? `${fmtDateShort(dateRange.from)} – ${fmtDateShort(dateRange.to)}`
-        : fmtDateShort(dateRange.from)
-      : "Rango de fechas";
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        {period !== "custom" ? (
-          <Tabs value={period} onValueChange={handlePeriod}>
-            <TabsList>
-              <TabsTrigger value="hoy">Hoy</TabsTrigger>
-              <TabsTrigger value="semana">Semana</TabsTrigger>
-              <TabsTrigger value="mes">Mes</TabsTrigger>
-              <TabsTrigger value="todo">Todo</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        ) : (
-          <Button variant="outline" size="sm" onClick={clearDateRange} className="gap-1.5">
-            <X className="h-3.5 w-3.5" />
-            Limpiar rango
-          </Button>
-        )}
-
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className={period === "custom" ? "border-primary text-primary" : "text-muted-foreground"}
-            >
-              <CalendarIcon className="h-4 w-4 mr-2" />
-              {dateRangeLabel}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar
-              mode="range"
-              selected={dateRange}
-              onSelect={handleDateRange}
-              numberOfMonths={2}
-              disabled={{ after: new Date() }}
-            />
-          </PopoverContent>
-        </Popover>
-
+      <PeriodFilter
+        period={period}
+        dateRange={dateRange}
+        onPeriodChange={handlePeriod}
+        onDateRangeChange={handleDateRange}
+        onClear={clearDateRange}
+      >
         {pharmacias.length > 1 && (
-          <Select
-            value={pharmacyFilter}
-            onValueChange={(v) => { setPharmacyFilter(v); setPage(1); }}
-          >
-            <SelectTrigger className="w-40 h-8 text-sm">
+          <Select value={pharmacyFilter} onValueChange={handlePharmacy}>
+            <SelectTrigger className="w-44">
               <SelectValue placeholder="Sucursal" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="todas">Farmacias</SelectItem>
+              <SelectItem value={TODAS}>Todas las sucursales</SelectItem>
               {pharmacias.map((p) => (
                 <SelectItem key={p.documentId} value={p.documentId}>
                   {p.nombre}
@@ -248,16 +166,12 @@ export function CajasTable({ cajas }: CajasTableProps) {
             </SelectContent>
           </Select>
         )}
-
-        <Select
-          value={operadorFilter}
-          onValueChange={(v) => { setOperadorFilter(v); setPage(1); }}
-        >
-          <SelectTrigger className="w-40 h-8 text-sm">
+        <Select value={operadorFilter} onValueChange={handleOperador}>
+          <SelectTrigger className="w-44">
             <SelectValue placeholder="Operador" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="todos">Operadores</SelectItem>
+            <SelectItem value={TODOS}>Todos los operadores</SelectItem>
             {operadores.map((op) => (
               <SelectItem key={op} value={op}>
                 {op}
@@ -265,37 +179,43 @@ export function CajasTable({ cajas }: CajasTableProps) {
             ))}
           </SelectContent>
         </Select>
-
-        <Select
-          value={estadoFilter}
-          onValueChange={(v) => { setEstadoFilter(v); setPage(1); }}
-        >
-          <SelectTrigger className="w-36 h-8 text-sm">
+        <Select value={estadoFilter} onValueChange={handleEstado}>
+          <SelectTrigger className="w-40">
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="todas">Estado</SelectItem>
+            <SelectItem value={TODOS}>Todos los estados</SelectItem>
             <SelectItem value="Abierta">Abierta</SelectItem>
             <SelectItem value="Cerrada">Cerrada</SelectItem>
           </SelectContent>
         </Select>
-
         <div className="ml-auto">
-          <Button variant="outline" size="sm" onClick={exportCSV}>
-            <Download className="h-4 w-4 mr-1.5" />
+          <Button variant="outline" onClick={exportCSV} disabled={filteredCajas.length === 0}>
+            <Download className="mr-1.5 h-4 w-4" />
             CSV
           </Button>
         </div>
-      </div>
+      </PeriodFilter>
 
-      {/* Table */}
+      <ResumenTabla>
+        <ResumenCifra>{filteredCajas.length}</ResumenCifra> {filteredCajas.length === 1 ? "caja" : "cajas"}
+        {resumen.abiertas > 0 && (
+          <>
+            {" · "}
+            <ResumenCifra>{resumen.abiertas}</ResumenCifra> abierta{resumen.abiertas !== 1 ? "s" : ""}
+          </>
+        )}
+        {" · "}
+        <ResumenCifra>{resumen.conDiferencias}</ResumenCifra> con diferencias
+      </ResumenTabla>
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Apertura</TableHead>
               <TableHead>Cierre</TableHead>
-              <TableHead>Farmacia</TableHead>
+              <TableHead>Sucursal</TableHead>
               <TableHead>Operador</TableHead>
               <TableHead>Cerrado por</TableHead>
               <TableHead className="text-right">Fondo inicial</TableHead>
@@ -307,7 +227,7 @@ export function CajasTable({ cajas }: CajasTableProps) {
             {filteredCajas.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                  Sin registros en este período
+                  No hay cajas que coincidan con los filtros
                 </TableCell>
               </TableRow>
             ) : (
@@ -320,42 +240,30 @@ export function CajasTable({ cajas }: CajasTableProps) {
                     onClick={() => setSelectedCaja(caja)}
                   >
                     <TableCell>
-                      <div className="text-sm font-medium">
-                        {new Date(caja.fecha).toLocaleDateString("es-MX")}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {new Date(caja.fecha).toLocaleTimeString("es-MX", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </div>
+                      <FechaHora iso={caja.fecha} />
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell>
                       {caja.closedAt ? (
-                        <>
-                          <div>{new Date(caja.closedAt).toLocaleDateString("es-MX")}</div>
-                          <div className="text-xs">
-                            {new Date(caja.closedAt).toLocaleTimeString("es-MX", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </div>
-                        </>
+                        <FechaHora iso={caja.closedAt} />
                       ) : (
-                        "—"
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-sm">{caja.pharmacy?.nombre ?? "—"}</TableCell>
-                    <TableCell className="text-sm">{caja.operador}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {caja.pharmacy?.nombre ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {caja.operador ?? "—"}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {caja.closedBy ?? "—"}
                     </TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell className="text-right font-medium tabular-nums">
                       {fmtMoney(caja.fondoInicial)}
                     </TableCell>
                     <TableCell className="text-center">
                       {diff === null ? (
-                        <span className="text-muted-foreground text-xs">—</span>
+                        <span className="text-muted-foreground">—</span>
                       ) : diff === 0 ? (
                         <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 border-emerald-200 font-normal text-xs">
                           Sin diferencias
@@ -382,50 +290,13 @@ export function CajasTable({ cajas }: CajasTableProps) {
         </Table>
       </div>
 
-      {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            Pág. {page} / {totalPages} · {filteredCajas.length} cajas
-          </span>
-          <Pagination className="w-auto mx-0">
-            <PaginationContent className="gap-0">
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); setPage((p) => Math.max(1, p - 1)); }}
-                  aria-disabled={page === 1}
-                  className={page === 1 ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-              {getPageNumbers(page, totalPages).map((n, i) =>
-                n === "…" ? (
-                  <PaginationItem key={`e-${i}`}>
-                    <PaginationEllipsis />
-                  </PaginationItem>
-                ) : (
-                  <PaginationItem key={n}>
-                    <PaginationLink
-                      href="#"
-                      isActive={n === page}
-                      onClick={(e) => { e.preventDefault(); setPage(n); }}
-                    >
-                      {n}
-                    </PaginationLink>
-                  </PaginationItem>
-                )
-              )}
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); setPage((p) => Math.min(totalPages, p + 1)); }}
-                  aria-disabled={page === totalPages}
-                  className={page === totalPages ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          label={`${filteredCajas.length} ${filteredCajas.length === 1 ? "caja" : "cajas"}`}
+        />
       )}
 
       <CajaDetailDialog

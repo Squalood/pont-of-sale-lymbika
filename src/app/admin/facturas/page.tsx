@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Spinner } from "@/components/ui/spinner";
 import { useGetFacturas } from "@/api/getFacturas";
+import { HistorialEstado } from "@/components/admin/historial-estado";
 import { FacturasTable } from "@/components/admin/facturas-table";
 import { NewInvoiceDialog } from "@/components/admin/new-invoice-dialog";
 import type { FacturaType } from "@/types/factura";
@@ -26,24 +26,16 @@ export default function FacturasPage() {
   }
 
   return (
-    <div className="space-y-6 flex-1 min-h-0 overflow-y-auto">
+    <div className="space-y-4 flex-1 min-h-0 overflow-y-auto">
       <h1 className="text-2xl font-bold">Facturas</h1>
 
-      {loading ? (
-        <div className="flex h-64 items-center justify-center">
-          <Spinner className="size-8 text-primary" />
-        </div>
-      ) : error ? (
-        <div className="flex h-64 items-center justify-center text-destructive">
-          <p>{error}</p>
-        </div>
-      ) : (
+      <HistorialEstado loading={loading} error={error}>
         <FacturasTable
           facturas={facturas}
           onNuevaFactura={openNueva}
           onEditar={openEditar}
         />
-      )}
+      </HistorialEstado>
 
       {/* El `key` cambia en cada apertura: el formulario se remonta y lee el borrador tal
           como quedó tras el último refetch, en vez de lo que tenía antes de guardarlo. */}

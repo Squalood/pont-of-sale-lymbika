@@ -192,11 +192,11 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
           placeholder="Buscar por # compra"
           value={search}
           onChange={(e) => handleSearch(e.target.value)}
-          className="h-8 w-44 text-sm"
+          className="w-44"
         />
         {proveedores.length > 0 && (
           <Select value={proveedorId} onValueChange={handleProveedor}>
-            <SelectTrigger className="h-8 w-52 text-sm">
+            <SelectTrigger className="w-52">
               <SelectValue placeholder="Proveedor" />
             </SelectTrigger>
             <SelectContent>

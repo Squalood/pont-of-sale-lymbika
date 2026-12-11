@@ -55,7 +55,7 @@ export function DashboardFilters({
     >
       {pharmacias.length > 1 && (
         <Select value={pharmacyId} onValueChange={onPharmacyChange}>
-          <SelectTrigger className="h-8 w-52 text-sm">
+          <SelectTrigger className="w-52">
             <SelectValue placeholder="Sucursal" />
           </SelectTrigger>
           <SelectContent>
@@ -71,7 +71,7 @@ export function DashboardFilters({
 
       {operadores.length > 1 && (
         <Select value={operador} onValueChange={onOperadorChange}>
-          <SelectTrigger className="h-8 w-52 text-sm">
+          <SelectTrigger className="w-52">
             <SelectValue placeholder="Operador" />
           </SelectTrigger>
           <SelectContent>

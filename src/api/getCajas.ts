@@ -14,7 +14,9 @@ export function useGetCajas() {
       try {
         const url =
           `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/cajas-pos` +
-          `?populate=pharmacy&sort=fecha:desc&pagination[pageSize]=200`;
+          // De la farmacia solo se usan documentId (reimprimir el corte) y nombre.
+          `?populate[pharmacy][fields][0]=documentId&populate[pharmacy][fields][1]=nombre` +
+          `&sort=fecha:desc&pagination[pageSize]=200`;
         const res = await authFetch(url);
         if (!res.ok) throw new Error(`Error ${res.status}`);
         const json = await res.json();
