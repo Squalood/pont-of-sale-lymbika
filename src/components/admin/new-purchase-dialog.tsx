@@ -16,7 +16,8 @@ import { postUpload } from "@/api/postUpload";
 import { postCompra } from "@/api/postCompra";
 import { patchProduct } from "@/api/patchProduct";
 import { fetchPharmacies } from "@/api/getPharmacies";
-import { runOrQueue } from "@/lib/pending-stock";
+import { avisoStockPendiente, runOrQueue } from "@/lib/pending-stock";
+import { usePermisos } from "@/lib/permisos-context";
 import { useCaja } from "@/lib/caja-context";
 import { PharmacyType } from "@/types/pharmacy";
 import { getUser } from "@/lib/auth";
@@ -68,6 +69,21 @@ export function NewPurchaseDialog({
   const [items, setItems] = useState<LocalPurchaseItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // La compra hace varias escrituras seguidas (compra → inventario → costo del producto). Si al
+  // rol le falta una, se avisa antes de guardar: si no, la compra quedaba a medias (registrada
+  // pero sin inventario, o con inventario pero sin el costo nuevo).
+  const { puede } = usePermisos();
+  const permisosFaltantes = [
+    { accion: "api::compra-pos.compra-pos.create", etiqueta: "Compra-pos → create (guardar la compra)" },
+    { accion: "api::pos-stock.pos-stock.purchase", etiqueta: "Pos-stock → purchase (ingresar el inventario y los lotes)" },
+    { accion: "api::product.product.update", etiqueta: "Product → update (guardar el costo y el IVA en el producto)" },
+    ...(file
+      ? [{ accion: "plugin::upload.content-api.upload", etiqueta: "Upload → upload (adjuntar el archivo)" }]
+      : []),
+  ]
+    .filter((p) => !puede(p.accion))
+    .map((p) => p.etiqueta);
 
   const allProveedores = useMemo(
     () => [...proveedores, ...localProveedores],
@@ -237,7 +253,10 @@ export function NewPurchaseDialog({
       // (a la bodega mientras el stock por farmacia no esté activo). Si falla queda en la cola;
       // el backend no ingresa dos veces la misma compra.
       const stock = await runOrQueue("purchase", compraDocId, "Compra");
-      if (!stock) toast.warning("Compra registrada. El ingreso de inventario quedó pendiente y se reintentará.");
+      if (!stock) {
+        const aviso = avisoStockPendiente("purchase", compraDocId);
+        toast[aviso.permanente ? "error" : "warning"](aviso.titulo, { description: aviso.descripcion, duration: 15000 });
+      }
 
       // Costo y tasa de IVA del catálogo: siguen por el PUT normal del producto.
       const updatedItems: { productId: number; quantity: number }[] = [];
@@ -330,6 +349,7 @@ export function NewPurchaseDialog({
             total={total}
             loading={loading}
             error={error}
+            permisosFaltantes={permisosFaltantes}
             onConfirm={handleConfirm}
             onBack={() => setStep("items")}
           />

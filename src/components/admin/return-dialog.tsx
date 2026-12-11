@@ -24,7 +24,7 @@ import { VentaType } from "@/types/venta";
 import { getDevolucionesByVenta } from "@/api/getDevolucionesByVenta";
 import { postDevolucion } from "@/api/postDevolucion";
 import { toast } from "sonner";
-import { runOrQueue } from "@/lib/pending-stock";
+import { avisoStockPendiente, runOrQueue } from "@/lib/pending-stock";
 import { patchVentaEstado } from "@/api/patchVentaEstado";
 import { printReturnReceipt } from "@/lib/print-return-receipt";
 import { getUser } from "@/lib/auth";
@@ -142,7 +142,8 @@ export function ReturnDialog({ venta, open, onClose, onReturnComplete }: ReturnD
       //    El backend agrega por producto y no aplica dos veces la misma devolución.
       const stock = await runOrQueue("return", devolucionDocId, `Devolución #${String(devolucionId).padStart(5, "0")}`);
       if (!stock) {
-        toast.warning("Devolución registrada. El regreso de inventario quedó pendiente y se reintentará.");
+        const aviso = avisoStockPendiente("return", devolucionDocId);
+        toast[aviso.permanente ? "error" : "warning"](aviso.titulo, { description: aviso.descripcion, duration: 15000 });
       } else {
         const avisos = stock.warnings.filter((w) => LOT_WARNINGS.includes(w.code));
         if (avisos.length) {

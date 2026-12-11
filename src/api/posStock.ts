@@ -58,9 +58,17 @@ export class StockApiError extends Error {
     this.code = code;
     this.details = details;
   }
-  /** 4xx con código de negocio: reintentar no lo arregla. */
+  /**
+   * 4xx con código de negocio: reintentar no lo arregla. 401 y 403 no cuentan: una sesión
+   * vencida o una casilla sin marcar en Strapi se arreglan, y entonces el reintento sí sirve.
+   * Antes un 403 quedaba "permanente" y el movimiento ya nunca se aplicaba.
+   */
   get isPermanent() {
-    return this.status >= 400 && this.status < 500 && this.status !== 408 && this.status !== 429;
+    return (
+      this.status >= 400 &&
+      this.status < 500 &&
+      ![401, 403, 408, 429].includes(this.status)
+    );
   }
 }
 

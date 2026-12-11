@@ -3,7 +3,7 @@
 import { DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { ProveedorType } from "@/types/proveedor";
 import { LocalPurchaseItem } from "./types";
 import { itemQuantity, itemTotalLine } from "./helpers";
@@ -18,6 +18,8 @@ interface ConfirmStepProps {
   total: number;
   loading: boolean;
   error: string | null;
+  /** Casillas de Strapi que le faltan al rol para completar la compra; con alguna, no se confirma. */
+  permisosFaltantes: string[];
   onConfirm: () => void;
   onBack: () => void;
 }
@@ -32,6 +34,7 @@ export function ConfirmStep({
   total,
   loading,
   error,
+  permisosFaltantes,
   onConfirm,
   onBack,
 }: ConfirmStepProps) {
@@ -96,13 +99,30 @@ export function ConfirmStep({
         )}
       </div>
 
+      {permisosFaltantes.length > 0 && (
+        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p>Tu rol no tiene todos los permisos para registrar la compra completa:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {permisosFaltantes.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+            <p className="mt-1">
+              Pide que los activen en Strapi (Settings → Users &amp; Permissions → Roles). No se guardó nada.
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <DialogFooter>
         <Button variant="outline" onClick={onBack} disabled={loading}>
           Atrás
         </Button>
-        <Button onClick={onConfirm} disabled={loading}>
+        <Button onClick={onConfirm} disabled={loading || permisosFaltantes.length > 0}>
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Confirmar compra
         </Button>

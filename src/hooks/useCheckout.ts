@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { CartItem } from "@/types/product";
 import { postVenta } from "@/api/postVenta";
 import { saleDispensed, type StockLevel } from "@/api/posStock";
-import { flushPendingStock, runOrQueue } from "@/lib/pending-stock";
+import { avisoStockPendiente, flushPendingStock, runOrQueue } from "@/lib/pending-stock";
 import { printReceipt } from "@/lib/print-receipt";
 import { CARD_SURCHARGE_RATE } from "@/lib/checkout-math";
 import { itemImpuesto, type PriceMode } from "@/lib/pricing";
@@ -147,7 +147,8 @@ export function useCheckout({
     //    backend no descuenta dos veces la misma venta.
     const stock = await runOrQueue("sale", ventaDocumentId, `Venta #${String(receiptId).padStart(5, "0")}`);
     if (!stock) {
-      toast.warning("Venta registrada. El descuento de inventario quedó pendiente y se reintentará.");
+      const aviso = avisoStockPendiente("sale", ventaDocumentId);
+      toast[aviso.permanente ? "error" : "warning"](aviso.titulo, { description: aviso.descripcion, duration: 15000 });
     } else {
       const negativos = stock.warnings.filter((w) => w.code === "NEGATIVE_STOCK");
       if (negativos.length) {
