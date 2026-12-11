@@ -23,6 +23,8 @@ const FIELDS = [
   "impuesto",
   "sal",
   "conReceta",
+  // Filtro Patente / Genéricos del grid.
+  "drug_type",
   "barCode",
   "stock_central",
   // Solo lo usa el menú de orden del grid. Se pide explícito en vez de confiar

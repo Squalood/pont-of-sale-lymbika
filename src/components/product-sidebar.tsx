@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { SearchBar } from "@/components/search-bar";
 import { CategoryFilter } from "@/components/category-filter";
+import { DrugTypeFilter, type DrugTypeFilterValue } from "@/components/drug-type-filter";
 import { ProductGrid } from "@/components/product-grid";
 import { SortMenu } from "@/components/sort-menu";
 import { Stethoscope } from "lucide-react";
@@ -38,6 +39,8 @@ interface ProductSidebarProps {
   onBarcodeChange: (value: string) => void;
   selectedCategory: string;
   onSelectCategory: (value: string) => void;
+  drugType: DrugTypeFilterValue;
+  onDrugTypeChange: (value: DrugTypeFilterValue) => void;
   onItemClick: (item: GridItem) => void;
   productSort: SortState;
   onProductSortChange: (next: SortState) => void;
@@ -58,6 +61,8 @@ export function ProductSidebar({
   onBarcodeChange,
   selectedCategory,
   onSelectCategory,
+  drugType,
+  onDrugTypeChange,
   onItemClick,
   productSort,
   onProductSortChange,
@@ -109,6 +114,15 @@ export function ProductSidebar({
           barcode={barcode}
           onBarcodeChange={onBarcodeChange}
         />
+        {/* Las consultas no son de patente ni genéricas: con ellas a la vista se deshabilita.
+            No se oculta: va arriba de las categorías y ocultarlo las haría brincar al clic. */}
+        <DrugTypeFilter
+          products={products}
+          selectedCategory={selectedCategory}
+          selected={drugType}
+          onSelect={onDrugTypeChange}
+          disabled={selectedCategory === "consultas"}
+        />
         <CategoryFilter
           categories={categories}
           products={products}
@@ -124,7 +138,7 @@ export function ProductSidebar({
           loading={loading}
           error={error}
           onItemClick={onItemClick}
-          filterKey={`${search}|${barcode}|${selectedCategory}`}
+          filterKey={`${search}|${barcode}|${selectedCategory}|${drugType}`}
           controls={
             <>
               {/* Solo se pinta el menú del tipo que está a la vista: un orden
@@ -139,7 +153,8 @@ export function ProductSidebar({
                   onChange={onProductSortChange}
                 />
               )}
-              {mostrarMenuConsultas && (
+              {/* Con Patente / Genéricos activo no hay consultas en el grid. */}
+              {mostrarMenuConsultas && drugType === "todos" && (
                 <SortMenu
                   defaultLabel="Consultas"
                   defaultItemLabel="Mezclado con productos"

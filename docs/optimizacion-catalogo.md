@@ -194,7 +194,8 @@ De dónde salían los 4.64 MB:
 | `descriptionPro` | 975 KB (20 %) | No |
 | `category` | 693 KB (14 %) | Solo `categoryName` y `slug` |
 | `clinics` | 390 KB (8 %) | No |
-| `reviews`, `videos`, `priceInpatient`, `drug_type` | — | No |
+| `reviews`, `videos`, `priceInpatient` | — | No |
+| `drug_type` | — | Sí desde dic-2026: filtro Patente / Genéricos del grid (un enum corto, casi no pesa) |
 
 Los `inventory_lots` se piden **explícitos** en vez de por `populate=*`, porque el POS los
 necesita para el selector de lote. Verificado en uso: la selección de lote sigue

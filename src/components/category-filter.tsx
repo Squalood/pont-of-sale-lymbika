@@ -7,7 +7,6 @@ import {
   Pill,
   Sparkles,
   Stethoscope,
-  Store,
   Syringe,
   Tablets,
   type LucideIcon,
@@ -56,6 +55,34 @@ const OPCIONES_CARRUSEL = {
 const CLASE_FLECHA =
   "size-7 border-none bg-sidebar shadow-none hover:bg-secondary disabled:hidden";
 
+interface FilterChipProps {
+  icon: LucideIcon;
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}
+
+/** Chip de filtro del grid con su contador (Todos, Consultas y cada categoría). */
+export function FilterChip({ icon: Icono, label, count, active, onClick }: FilterChipProps) {
+  return (
+    <Button
+      variant={active ? "default" : "ghost"}
+      size="sm"
+      onClick={onClick}
+      className={
+        active
+          ? "bg-primary text-primary-foreground hover:bg-primary/90"
+          : "text-muted-foreground hover:bg-secondary"
+      }
+    >
+      <Icono className="h-3.5 w-3.5" />
+      {label}
+      <span className="ml-1 rounded-full bg-black/10 px-1.5 text-xs">{count}</span>
+    </Button>
+  );
+}
+
 interface CategoryFilterProps {
   categories: CategoryType[];
   products: ProductType[];
@@ -64,13 +91,13 @@ interface CategoryFilterProps {
   onSelect: (category: string) => void;
 }
 
+/**
+ * Sin chip "Todos": el "Todos" de las Tabs de arriba es de Patente / Genéricos, no de categoría.
+ * Para volver a ver todas las categorías se pulsa otra vez la categoría activa.
+ */
 export function CategoryFilter({ categories, products, serviceRateCount, selected, onSelect }: CategoryFilterProps) {
-  const totalCount = products.length + (serviceRateCount ?? 0);
-
-  function chipClass(activo: boolean) {
-    return activo
-      ? "bg-primary text-primary-foreground hover:bg-primary/90"
-      : "text-muted-foreground hover:bg-secondary";
+  function toggle(value: string) {
+    onSelect(selected === value ? "todos" : value);
   }
 
   return (
@@ -80,55 +107,31 @@ export function CategoryFilter({ categories, products, serviceRateCount, selecte
       {/* -ml-2 / pl-2 sustituyen al hueco de 16 px que trae el componente, que
           para chips es demasiado aire. */}
       <CarouselContent className="-ml-2">
-        <CarouselItem className="basis-auto pl-2">
-          <Button
-            variant={selected === "todos" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => onSelect("todos")}
-            className={chipClass(selected === "todos")}
-          >
-            <Store className="h-3.5 w-3.5" />
-            Todos
-            <span className="ml-1 rounded-full bg-black/10 px-1.5 text-xs">{totalCount}</span>
-          </Button>
-        </CarouselItem>
-
-        {/* Consultas va segunda, no al final: es el único chip que no es una
+        {/* Consultas va primera, no al final: es el único chip que no es una
             categoría de producto y al final quedaba fuera de la vista. */}
         {serviceRateCount !== undefined && (
           <CarouselItem className="basis-auto pl-2">
-            <Button
-              variant={selected === "consultas" ? "default" : "ghost"}
-              size="sm"
-              onClick={() => onSelect("consultas")}
-              className={chipClass(selected === "consultas")}
-            >
-              <Stethoscope className="h-3.5 w-3.5" />
-              Consultas
-              <span className="ml-1 rounded-full bg-black/10 px-1.5 text-xs">{serviceRateCount}</span>
-            </Button>
+            <FilterChip
+              icon={Stethoscope}
+              label="Consultas"
+              count={serviceRateCount}
+              active={selected === "consultas"}
+              onClick={() => toggle("consultas")}
+            />
           </CarouselItem>
         )}
 
-        {categories.map((cat) => {
-          const Icono = (cat.icon && ICONOS[cat.icon]) || ICONO_POR_DEFECTO;
-          return (
-            <CarouselItem key={cat.id} className="basis-auto pl-2">
-              <Button
-                variant={selected === cat.slug ? "default" : "ghost"}
-                size="sm"
-                onClick={() => onSelect(cat.slug)}
-                className={chipClass(selected === cat.slug)}
-              >
-                <Icono className="h-3.5 w-3.5" />
-                {cat.categoryName}
-                <span className="ml-1 rounded-full bg-black/10 px-1.5 text-xs">
-                  {products.filter((p) => p.category?.slug === cat.slug).length}
-                </span>
-              </Button>
-            </CarouselItem>
-          );
-        })}
+        {categories.map((cat) => (
+          <CarouselItem key={cat.id} className="basis-auto pl-2">
+            <FilterChip
+              icon={(cat.icon && ICONOS[cat.icon]) || ICONO_POR_DEFECTO}
+              label={cat.categoryName}
+              count={products.filter((p) => p.category?.slug === cat.slug).length}
+              active={selected === cat.slug}
+              onClick={() => toggle(cat.slug)}
+            />
+          </CarouselItem>
+        ))}
       </CarouselContent>
 
       {/* Pegadas a los bordes: el componente las pone por defecto a -48 px,

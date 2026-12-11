@@ -73,6 +73,8 @@ export type ProductType = {
   };
   sal: string;
   conReceta: boolean;
+  /** Enum de Strapi: genérico o de patente. Nulo en los productos que no lo tienen capturado. */
+  drug_type?: DrugType | null;
   /**
    * Ficha clínica (Lymbika-Backend/docs/ficha-clinica-productos.md). Solo los pide
    * `useGetProductsPage` para la columna "Ficha" del admin. `estadoFicha` nulo =
@@ -96,6 +98,8 @@ export type ProductType = {
    */
   pharmacy_stocks?: { stock: number; min_stock: number | null }[];
 };
+
+export type DrugType = "generic" | "branded";
 
 export type InventoryLotOnProduct = {
   id: number;

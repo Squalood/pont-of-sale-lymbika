@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductSidebar } from "@/components/product-sidebar";
+import { type DrugTypeFilterValue } from "@/components/drug-type-filter";
 import { CartPanel } from "@/components/cart-panel";
 import { LoteSelectorDialog } from "@/components/lote-selector-dialog";
 import { getSellableLots, toSelectedLot } from "@/lib/lotes";
@@ -77,6 +78,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [barcode, setBarcode] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("todos");
+  const [drugType, setDrugType] = useState<DrugTypeFilterValue>("todos");
   const [pendingLot, setPendingLot] = useState<{ cartId: number; product: ProductType } | null>(null);
   const [productSort, setProductSort] = useState<SortState>(DEFAULT_SORT);
   const [serviceSort, setServiceSort] = useState<SortState>(DEFAULT_SORT);
@@ -92,6 +94,18 @@ export default function Home() {
   function cambiarOrdenConsultas(next: SortState) {
     setServiceSort(next);
     if (next.field !== SIN_ORDEN) setProductSort(DEFAULT_SORT);
+  }
+
+  // Patente / Genéricos deja fuera las consultas: un orden de "solo consultas" activo dejaría
+  // el grid vacío, así que se apaga. Y al ir a Consultas el filtro no aplica.
+  function cambiarDrugType(next: DrugTypeFilterValue) {
+    setDrugType(next);
+    if (next !== "todos") setServiceSort(DEFAULT_SORT);
+  }
+
+  function cambiarCategoria(next: string) {
+    setSelectedCategory(next);
+    if (next === "consultas") setDrugType("todos");
   }
 
   const {
@@ -152,7 +166,8 @@ export default function Home() {
               !barcodeTerm || !!idx && idx.barcode.includes(barcodeTerm);
             const matchesCategory =
               selectedCategory === "todos" || p.category?.slug === selectedCategory;
-            return matchesSearch && matchesBarcode && matchesCategory;
+            const matchesDrugType = drugType === "todos" || p.drug_type === drugType;
+            return matchesSearch && matchesBarcode && matchesCategory && matchesDrugType;
           })
           .map((p) => ({ type: "product" as const, data: p }));
 
@@ -160,7 +175,8 @@ export default function Home() {
       productItems.sort((a, b) => compareProducts(a.data, b.data, productSort));
     }
 
-    const serviceItems: ServiceGridItem[] = !soloProductos && (selectedCategory === "todos" || selectedCategory === "consultas")
+    // Las consultas no son de patente ni genéricas: con ese filtro activo no salen.
+    const serviceItems: ServiceGridItem[] = !soloProductos && drugType === "todos" && (selectedCategory === "todos" || selectedCategory === "consultas")
       ? serviceRates
           .filter((sr) => {
             if (!sr.medical_service) return false;
@@ -178,7 +194,7 @@ export default function Home() {
     // ellas se teclea el término completo ("dr " con espacio, "consulta"), que
     // deja pocos productos casando y las sube a la primera página.
     return [...productItems, ...serviceItems];
-  }, [products, serviceRates, search, barcode, selectedCategory, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
+  }, [products, serviceRates, search, barcode, selectedCategory, drugType, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
 
   // Selección condicional de lote al agregar:
   //  - 0 lotes vendibles → agregar directo, se vende solo por stock_central (producto aún sin lotear).
@@ -280,7 +296,9 @@ export default function Home() {
           barcode={barcode}
           onBarcodeChange={setBarcode}
           selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+          onSelectCategory={cambiarCategoria}
+          drugType={drugType}
+          onDrugTypeChange={cambiarDrugType}
           onItemClick={handleItemClick}
           productSort={productSort}
           onProductSortChange={cambiarOrdenProductos}
