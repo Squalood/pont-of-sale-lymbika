@@ -7,6 +7,7 @@ import { DrugTypeFilter, type DrugTypeFilterValue } from "@/components/drug-type
 import { ProductGrid } from "@/components/product-grid";
 import { SortMenu } from "@/components/sort-menu";
 import { Stethoscope } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import {
   gridMode,
   PRODUCT_SORT_OPTIONS,
@@ -41,6 +42,11 @@ interface ProductSidebarProps {
   onSelectCategory: (value: string) => void;
   drugType: DrugTypeFilterValue;
   onDrugTypeChange: (value: DrugTypeFilterValue) => void;
+  /** Solo productos con existencia en la farmacia de la caja. */
+  soloConStock: boolean;
+  onSoloConStockChange: (value: boolean) => void;
+  /** Productos que la búsqueda encontró pero "Con stock" dejó fuera. */
+  ocultosSinStock: number;
   onItemClick: (item: GridItem) => void;
   productSort: SortState;
   onProductSortChange: (next: SortState) => void;
@@ -63,6 +69,9 @@ export function ProductSidebar({
   onSelectCategory,
   drugType,
   onDrugTypeChange,
+  soloConStock,
+  onSoloConStockChange,
+  ocultosSinStock,
   onItemClick,
   productSort,
   onProductSortChange,
@@ -138,9 +147,27 @@ export function ProductSidebar({
           loading={loading}
           error={error}
           onItemClick={onItemClick}
-          filterKey={`${search}|${barcode}|${selectedCategory}|${drugType}`}
+          filterKey={`${search}|${barcode}|${selectedCategory}|${drugType}|${soloConStock}`}
           controls={
             <>
+              {/* Va donde hay productos a la vista, igual que su menú de orden. */}
+              {mostrarMenuProductos && (
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                  <Switch size="sm" checked={soloConStock} onCheckedChange={onSoloConStockChange} />
+                  Con stock
+                </label>
+              )}
+              {/* Con una búsqueda, que no parezca que el producto no existe: se dice cuántos
+                  quedaron fuera por no tener stock y se pueden mostrar con un clic. */}
+              {mostrarMenuProductos && soloConStock && search.trim() !== "" && ocultosSinStock > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSoloConStockChange(false)}
+                  className="text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  +{ocultosSinStock} sin stock
+                </button>
+              )}
               {/* Solo se pinta el menú del tipo que está a la vista: un orden
                   que no ordena nada visible solo confunde. */}
               {mostrarMenuProductos && (

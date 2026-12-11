@@ -61,14 +61,8 @@ export function ProductGrid({ items, loading, error, onItemClick, filterKey, con
     );
   }
 
-  if (items.length === 0) {
-    return (
-      <p className="py-10 text-center text-sm text-muted-foreground">
-        Sin resultados
-      </p>
-    );
-  }
-
+  // Sin resultados la barra se sigue pintando: sus controles (p. ej. "Con stock") pueden ser
+  // justo lo que dejó la lista vacía, y sin ellos no habría cómo deshacerlo.
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   // Derivado en vez de un efecto que corrija: si la página se sale de rango
   // (vender recalcula los items) se pinta la última, sin un render vacío entre medias.
@@ -115,6 +109,12 @@ export function ProductGrid({ items, loading, error, onItemClick, filterKey, con
           </Pagination>
         )}
       </div>
+
+      {items.length === 0 && (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Sin resultados
+        </p>
+      )}
 
       <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(max(160px,20%),1fr))]">
         {visible.map((item) =>

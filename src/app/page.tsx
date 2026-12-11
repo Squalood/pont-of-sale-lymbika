@@ -79,6 +79,8 @@ export default function Home() {
   const [barcode, setBarcode] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("todos");
   const [drugType, setDrugType] = useState<DrugTypeFilterValue>("todos");
+  // Encendido por defecto: en el mostrador lo útil es lo que hay en esta sucursal.
+  const [soloConStock, setSoloConStock] = useState(true);
   const [pendingLot, setPendingLot] = useState<{ cartId: number; product: ProductType } | null>(null);
   const [productSort, setProductSort] = useState<SortState>(DEFAULT_SORT);
   const [serviceSort, setServiceSort] = useState<SortState>(DEFAULT_SORT);
@@ -148,12 +150,19 @@ export default function Home() {
     return index;
   }, [serviceRates]);
 
-  const filteredItems = useMemo((): GridItem[] => {
+  const { items: filteredItems, ocultosSinStock } = useMemo(() => {
     // Lo único que se normaliza por pulsación es el término tecleado.
     const term = normalize(search);
     const barcodeTerm = barcode.toLowerCase();
 
     const { soloProductos, soloConsultas } = gridMode(selectedCategory, productSort, serviceSort);
+
+    // Productos que pasan los demás filtros pero "Con stock" deja fuera: con una búsqueda se
+    // avisa cuántos son, para que el cajero no crea que el producto no existe.
+    let ocultosSinStock = 0;
+    // Con código de barras no aplica: el producto está en la mano del cajero, y se permite
+    // vender en negativo (el stock del sistema puede ir atrasado).
+    const filtrarStock = soloConStock && !barcodeTerm;
 
     const productItems: ProductGridItem[] = selectedCategory === "consultas" || soloConsultas
       ? []
@@ -167,7 +176,13 @@ export default function Home() {
             const matchesCategory =
               selectedCategory === "todos" || p.category?.slug === selectedCategory;
             const matchesDrugType = drugType === "todos" || p.drug_type === drugType;
-            return matchesSearch && matchesBarcode && matchesCategory && matchesDrugType;
+            if (!(matchesSearch && matchesBarcode && matchesCategory && matchesDrugType)) return false;
+            // El stock de la farmacia de la caja (o el total en modo sin farmacia).
+            if (filtrarStock && localStock(p) <= 0) {
+              ocultosSinStock++;
+              return false;
+            }
+            return true;
           })
           .map((p) => ({ type: "product" as const, data: p }));
 
@@ -193,8 +208,9 @@ export default function Home() {
     // Los medicamentos mandan: las consultas van siempre detrás. Para llegar a
     // ellas se teclea el término completo ("dr " con espacio, "consulta"), que
     // deja pocos productos casando y las sube a la primera página.
-    return [...productItems, ...serviceItems];
-  }, [products, serviceRates, search, barcode, selectedCategory, drugType, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
+    const items: GridItem[] = [...productItems, ...serviceItems];
+    return { items, ocultosSinStock };
+  }, [products, serviceRates, search, barcode, selectedCategory, drugType, soloConStock, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
 
   // Selección condicional de lote al agregar:
   //  - 0 lotes vendibles → agregar directo, se vende solo por stock_central (producto aún sin lotear).
@@ -299,6 +315,9 @@ export default function Home() {
           onSelectCategory={cambiarCategoria}
           drugType={drugType}
           onDrugTypeChange={cambiarDrugType}
+          soloConStock={soloConStock}
+          onSoloConStockChange={setSoloConStock}
+          ocultosSinStock={ocultosSinStock}
           onItemClick={handleItemClick}
           productSort={productSort}
           onProductSortChange={cambiarOrdenProductos}

@@ -1,6 +1,5 @@
 import { ProductType } from "@/types/product";
 import { ServiceRateType } from "@/types/service";
-import { localStock } from "@/lib/stock";
 
 export type SortDir = "asc" | "desc";
 
@@ -23,8 +22,8 @@ export type SortOption = {
 export const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { field: "productName", label: "Nombre", asc: "A → Z", desc: "Z → A" },
   { field: "price", label: "Precio", asc: "Menor a mayor", desc: "Mayor a menor" },
-  // Lo que se busca al ordenar por stock es lo que hay, no lo que falta.
-  { field: "stock_central", label: "Stock", asc: "Menor a mayor", desc: "Mayor a menor", defaultDir: "desc" },
+  // Stock ya no es un orden: es el interruptor "Con stock" de la barra del grid, que
+  // filtra por la existencia de la farmacia de la caja.
   { field: "createdAt", label: "Fecha de alta", asc: "Más antiguos", desc: "Más recientes" },
 ];
 
@@ -63,9 +62,6 @@ export function compareProducts(a: ProductType, b: ProductType, sort: SortState)
       return compareText(a.productName, b.productName, sort.dir);
     case "price":
       return compareNullable(a.price, b.price, sort.dir);
-    case "stock_central":
-      // El stock que ve el cajero: el de su farmacia (o la bodega en modo legacy).
-      return compareNullable(localStock(a), localStock(b), sort.dir);
     case "createdAt":
       return compareText(a.createdAt ?? "", b.createdAt ?? "", sort.dir);
     default:
