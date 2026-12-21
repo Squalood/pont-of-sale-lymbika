@@ -17,6 +17,12 @@ export interface PosConfig {
   pagoUSD: boolean;
   pagoTarjeta: boolean;
   pagoTransferencia: boolean;
+  /**
+   * La farmacia está en la región fronteriza (IVA 8 %). Con false se cobra al 16 % todo lo
+   * que iría al 8 % —productos `iva8` y consultas— sin tocar el `impuesto` del catálogo
+   * (ver `impuestoEnSucursal` en lib/pricing.ts).
+   */
+  ivaFronterizo: boolean;
   /** Tarifas extra válidas, en el orden de Strapi. */
   tarifas: TarifaExtra[];
 }
@@ -27,6 +33,7 @@ export const DEFAULT_POS_CONFIG: PosConfig = {
   pagoUSD: true,
   pagoTarjeta: true,
   pagoTransferencia: true,
+  ivaFronterizo: true,
   tarifas: [],
 };
 
@@ -41,6 +48,7 @@ export function resolvePosConfig(
     pagoUSD: raw?.pagoUSD ?? DEFAULT_POS_CONFIG.pagoUSD,
     pagoTarjeta: raw?.pagoTarjeta ?? DEFAULT_POS_CONFIG.pagoTarjeta,
     pagoTransferencia: raw?.pagoTransferencia ?? DEFAULT_POS_CONFIG.pagoTransferencia,
+    ivaFronterizo: raw?.ivaFronterizo ?? DEFAULT_POS_CONFIG.ivaFronterizo,
     tarifas: resolveTarifas(tarifas),
   };
 }

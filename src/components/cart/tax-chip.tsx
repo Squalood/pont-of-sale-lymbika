@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { IMPUESTO_OPTIONS, impuestoLabel, type ImpuestoLinea } from "@/lib/pricing";
 import { PERMISO_EDITAR_PRECIO, usePermisos } from "@/lib/permisos-context";
+import { useCaja } from "@/lib/caja-context";
 
 interface TaxChipProps {
   impuesto: ImpuestoLinea;
@@ -30,6 +31,8 @@ interface TaxChipProps {
  */
 export function TaxChip({ impuesto, hasOverride, itemKey, onUpdateImpuesto }: TaxChipProps) {
   const puedeEditar = usePermisos().puede(PERMISO_EDITAR_PRECIO);
+  // Fuera de la frontera no existe el 8 %: la línea ya llega convertida a 16 %.
+  const opciones = useCaja().posConfig.ivaFronterizo ? IMPUESTO_OPTIONS : IMPUESTO_OPTIONS.filter((o) => o !== "iva8");
   return (
     <div className="flex items-center gap-1">
       <Select
@@ -47,7 +50,7 @@ export function TaxChip({ impuesto, hasOverride, itemKey, onUpdateImpuesto }: Ta
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {IMPUESTO_OPTIONS.map((opt) => (
+          {opciones.map((opt) => (
             <SelectItem key={opt} value={opt} className="text-xs">
               {impuestoLabel(opt)}
             </SelectItem>

@@ -5,6 +5,8 @@ export interface PharmacyPosConfig {
   pagoUSD?: boolean | null;
   pagoTarjeta?: boolean | null;
   pagoTransferencia?: boolean | null;
+  /** false = la farmacia está fuera de la región fronteriza: lo de 8 % se cobra al 16 %. */
+  ivaFronterizo?: boolean | null;
 }
 
 /** Componente repetible `pharmacy.tarifa`: tarifa extra del POS. Ver `lib/tarifas.ts`. */

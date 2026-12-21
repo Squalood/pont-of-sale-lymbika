@@ -20,6 +20,7 @@ import {
 import { TaxChip } from "./tax-chip";
 import { esModoTarifa, type TarifaExtra } from "@/lib/tarifas";
 import { fmtMoney, fmtPct } from "@/lib/format";
+import { useCaja } from "@/lib/caja-context";
 
 interface ProductCartItemProps {
   item: Extract<CartItemType, { type: "product" }>;
@@ -34,10 +35,12 @@ interface ProductCartItemProps {
 export function ProductCartItem({ item, priceMode, tarifa, onUpdateQuantity, onRemoveItem, onUpdatePrice, onUpdateImpuesto }: ProductCartItemProps) {
   const key = cartItemKey(item);
   const { product, quantity } = item;
-  const displayPrice = itemUnitPrice(item, priceMode, tarifa);
+  // Fuera de la frontera el 8 % se cobra al 16 % (posConfig.ivaFronterizo de la farmacia).
+  const fronterizo = useCaja().posConfig.ivaFronterizo;
+  const displayPrice = itemUnitPrice(item, priceMode, tarifa, fronterizo);
   const hasOverride = item.overridePrice !== undefined;
   const specialPrice = itemHasSpecialPrice(item, priceMode, tarifa);
-  const feeAmount = itemFeeAmount(item, priceMode, tarifa);
+  const feeAmount = itemFeeAmount(item, priceMode, tarifa, fronterizo);
   const feeRate = itemFeeRate(item, priceMode, tarifa);
   const esTarifaExtra = esModoTarifa(priceMode);
   const imageUrl = urlImagen(product.images?.[0]?.url, 128);
@@ -129,7 +132,7 @@ export function ProductCartItem({ item, priceMode, tarifa, onUpdateQuantity, onR
       {/* Fila propia: la de arriba ya va apretada a 260px de panel. */}
       <div className="mt-1 flex items-center gap-1.5 pl-12">
         <TaxChip
-          impuesto={itemImpuesto(item)}
+          impuesto={itemImpuesto(item, fronterizo)}
           hasOverride={item.overrideImpuesto !== undefined}
           itemKey={key}
           onUpdateImpuesto={onUpdateImpuesto}

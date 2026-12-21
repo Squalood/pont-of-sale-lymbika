@@ -7,12 +7,13 @@ import { PriceEditor } from "./price-editor";
 import { QuantityControls } from "./quantity-controls";
 import { fmtMoney } from "@/lib/format";
 import {
-  SERVICE_IMPUESTO,
+  SERVICE_IMPUESTO, impuestoEnSucursal,
   impuestoLabel,
   itemHasSpecialPrice,
   itemUnitPrice,
   type PriceMode,
 } from "@/lib/pricing";
+import { useCaja } from "@/lib/caja-context";
 
 interface ServiceCartItemProps {
   item: Extract<CartItemType, { type: "service" }>;
@@ -25,7 +26,9 @@ interface ServiceCartItemProps {
 export function ServiceCartItem({ item, priceMode, onUpdateQuantity, onRemoveItem, onUpdatePrice }: ServiceCartItemProps) {
   const key = cartItemKey(item);
   const { serviceRate, quantity } = item;
-  const displayPrice = itemUnitPrice(item, priceMode);
+  // Fuera de la frontera el 8 % se cobra al 16 % (posConfig.ivaFronterizo de la farmacia).
+  const fronterizo = useCaja().posConfig.ivaFronterizo;
+  const displayPrice = itemUnitPrice(item, priceMode, null, fronterizo);
   const hasOverride = item.overridePrice !== undefined;
   // Con una tarifa extra la consulta va a su precio normal: no se resalta.
   const specialPrice = itemHasSpecialPrice(item, priceMode);
@@ -75,7 +78,7 @@ export function ServiceCartItem({ item, priceMode, onUpdateQuantity, onRemoveIte
       <div className="mt-1 pl-12">
         {/* Fijo y no editable: el precio de la tarifa ya trae el impuesto dentro. */}
         <span className="inline-block rounded-md border border-dashed px-1.5 text-xs text-muted-foreground">
-          {impuestoLabel(SERVICE_IMPUESTO)}
+          {impuestoLabel(impuestoEnSucursal(SERVICE_IMPUESTO, fronterizo))}
         </span>
       </div>
     </div>

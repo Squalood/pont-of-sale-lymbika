@@ -47,13 +47,13 @@ export function productUnitPrice(
  *
  * No aplica el management fee: las listas se muestran a precio de mostrador.
  */
-export function productPriceConImpuesto(product: ProductType, mode: PriceMode): number {
-  return productUnitPrice(product, mode) * (1 + taxRate(productImpuesto(product)));
+export function productPriceConImpuesto(product: ProductType, mode: PriceMode, fronterizo = true): number {
+  return productUnitPrice(product, mode) * (1 + taxRate(impuestoEnSucursal(productImpuesto(product), fronterizo)));
 }
 
-/** Lo mismo para la tarifa de un servicio, que siempre va a `SERVICE_IMPUESTO`. */
-export function servicePriceConImpuesto(price: number): number {
-  return price * (1 + taxRate(SERVICE_IMPUESTO));
+/** Lo mismo para la tarifa de un servicio, que va a `SERVICE_IMPUESTO` (16 % fuera de la frontera). */
+export function servicePriceConImpuesto(price: number, fronterizo = true): number {
+  return price * (1 + taxRate(impuestoEnSucursal(SERVICE_IMPUESTO, fronterizo)));
 }
 
 /** Precio de lista de la línea, antes del fee: tarifa del producto o del servicio. */
@@ -84,9 +84,9 @@ function withFee(amount: number, item: CartItem, mode: PriceMode, tarifa?: Tarif
  * así que el precio de lista ya *es* la base: no hay nada que despejar. La única excepción
  * es el precio tecleado a mano, que es lo que paga el cliente y por eso se extrae de ahí.
  */
-export function itemNetPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
+export function itemNetPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null, fronterizo = true): number {
   if (item.overridePrice !== undefined) {
-    return item.overridePrice / (1 + taxRate(itemImpuesto(item)));
+    return item.overridePrice / (1 + taxRate(itemImpuesto(item, fronterizo)));
   }
   return withFee(listPrice(item, mode, tarifa), item, mode, tarifa);
 }
@@ -97,10 +97,10 @@ export function itemNetPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExt
  *
  * Corregir la tasa con el chip mueve el total, porque mueve lo que se le suma a la base.
  */
-export function itemUnitPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
+export function itemUnitPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null, fronterizo = true): number {
   // El precio tecleado a mano es final: no se le agrega el fee ni el impuesto.
   if (item.overridePrice !== undefined) return item.overridePrice;
-  return withFee(listPrice(item, mode, tarifa), item, mode, tarifa) * (1 + taxRate(itemImpuesto(item)));
+  return withFee(listPrice(item, mode, tarifa), item, mode, tarifa) * (1 + taxRate(itemImpuesto(item, fronterizo)));
 }
 
 /**
@@ -108,10 +108,10 @@ export function itemUnitPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaEx
  * al aumento de una tarifa extra. Es informativa: ya está dentro de `itemUnitPrice`, no se
  * suma aparte.
  */
-export function itemFeeAmount(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
+export function itemFeeAmount(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null, fronterizo = true): number {
   const rate = itemFeeRate(item, mode, tarifa);
   if (rate === 0 || item.overridePrice !== undefined) return 0;
-  const cobrado = itemUnitPrice(item, mode, tarifa);
+  const cobrado = itemUnitPrice(item, mode, tarifa, fronterizo);
   return cobrado - cobrado / (1 + rate);
 }
 
@@ -216,8 +216,19 @@ export function productImpuesto(product: ProductType): ImpuestoProducto {
   return isImpuestoProducto(product.impuesto) ? product.impuesto : "iva0";
 }
 
-/** Impuesto que se cobra en la línea: corrección del cajero > el del producto. */
-export function itemImpuesto(item: CartItem): ImpuestoLinea {
-  if (item.type === "service") return SERVICE_IMPUESTO;
-  return item.overrideImpuesto ?? productImpuesto(item.product);
+/**
+ * Tasa que se cobra en la sucursal. El 8 % es el 16 % con el estímulo fiscal de la región
+ * fronteriza: en una farmacia fuera de ella (`posConfig.ivaFronterizo = false`) lo que iría
+ * al 8 % va al 16 %; 0 % y exento no cambian. El `impuesto` del producto en Strapi no se
+ * toca: es uno para todas las sucursales y la tienda. `fronterizo` vale true por defecto
+ * para que el admin y lo que no depende de una sucursal sigan con la tasa del catálogo.
+ */
+export function impuestoEnSucursal(impuesto: ImpuestoLinea, fronterizo = true): ImpuestoLinea {
+  return !fronterizo && impuesto === "iva8" ? "iva16" : impuesto;
+}
+
+/** Impuesto que se cobra en la línea: corrección del cajero > el del producto, ya en la tasa de la sucursal. */
+export function itemImpuesto(item: CartItem, fronterizo = true): ImpuestoLinea {
+  if (item.type === "service") return impuestoEnSucursal(SERVICE_IMPUESTO, fronterizo);
+  return impuestoEnSucursal(item.overrideImpuesto ?? productImpuesto(item.product), fronterizo);
 }

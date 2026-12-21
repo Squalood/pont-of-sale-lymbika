@@ -15,6 +15,7 @@ import { Stethoscope, Clock, UserRound, Info } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { urlImagen } from "@/lib/media";
 import { fmtMoney } from "@/lib/format";
+import { useCaja } from "@/lib/caja-context";
 
 interface ServiceCardProps {
   service: ServiceRateType;
@@ -22,6 +23,8 @@ interface ServiceCardProps {
 }
 
 export function ServiceCard({ service, onClick }: ServiceCardProps) {
+  // Fuera de la frontera el 8 % se cobra al 16 % (posConfig.ivaFronterizo de la farmacia).
+  const fronterizo = useCaja().posConfig.ivaFronterizo;
   const imageUrl = urlImagen(service.medical_service?.image?.url, 128);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
@@ -88,7 +91,7 @@ export function ServiceCard({ service, onClick }: ServiceCardProps) {
         <div className="flex items-baseline justify-between">
           {/* Con la tasa aplicada, igual que la tarjeta de producto y el carrito. */}
           <span className="text-lg font-bold text-primary">
-            {fmtMoney(servicePriceConImpuesto(service.price))}
+            {fmtMoney(servicePriceConImpuesto(service.price, fronterizo))}
           </span>
           {service.duration_min > 0 && (
             <span className="flex items-center gap-1 text-xs text-muted-foreground">

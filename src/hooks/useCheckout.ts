@@ -49,7 +49,9 @@ export function useCheckout({
   setCheckoutOpen,
   setSaleResult,
 }: UseCheckoutParams) {
-  const { caja, refetchEfectivo, marca } = useCaja();
+  const { caja, refetchEfectivo, marca, posConfig } = useCaja();
+  // La venta congela la tasa de la sucursal (16 % fuera de la frontera), no la del catálogo.
+  const fronterizo = posConfig.ivaFronterizo;
   const membershipName = useMembershipName();
   const isMember = priceMode === "member";
   // La membresía cobra el 3% por tarjeta; una tarifa extra, si así se configuró.
@@ -120,7 +122,7 @@ export function useCheckout({
               ? {
                   precioManual: true,
                   precioLista:
-                    Math.round(itemUnitPrice({ ...item, overridePrice: undefined }, priceMode, tarifa) * 100) / 100,
+                    Math.round(itemUnitPrice({ ...item, overridePrice: undefined }, priceMode, tarifa, fronterizo) * 100) / 100,
                 }
               : {};
           if (item.type === "product") {
@@ -136,7 +138,7 @@ export function useCheckout({
               // que leerlos al exportar reescribía el pasado. `null` y nunca 0: un 0 se leería
               // como "costó cero".
               unitCost: item.product.priceMember ?? null,
-              tax: itemImpuesto(item),
+              tax: itemImpuesto(item, fronterizo),
               ...manual,
               lotDocumentId: item.selectedLot?.documentId ?? null,
               lotNumber: item.selectedLot?.lotNumber ?? null,
@@ -152,7 +154,7 @@ export function useCheckout({
               unitPrice: getPrice(item),
               totalLine: getPrice(item) * item.quantity,
               // Sin `unitCost`: un servicio no tiene costo de proveedor, igual que no tiene lote.
-              tax: itemImpuesto(item),
+              tax: itemImpuesto(item, fronterizo),
               ...manual,
             };
           }
