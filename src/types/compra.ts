@@ -45,6 +45,11 @@ export interface CompraType {
     mime: string;
   } | null;
   proveedor: ProveedorType | null;
+  /** Sucursal a la que va la mercancía. Vacía = bodega central. */
+  destination_pharmacy?: {
+    documentId: string;
+    nombre: string;
+  } | null;
   items: CompraItemType[];
 }
 

@@ -33,7 +33,7 @@ import { CompraType, CompraItemType } from "@/types/compra";
 import { toast } from "sonner";
 import { urlOriginal } from "@/lib/media";
 import { inRange, resolveRange, type Period } from "@/lib/date-range";
-import { fmtNum } from "@/lib/format";
+import { fmtMoney, fmtNum } from "@/lib/format";
 import { permisoApi, usePermisos } from "@/lib/permisos-context";
 
 const PAGE_SIZE = 20;
@@ -54,6 +54,14 @@ function compraFolio(compra: Pick<CompraType, "id">): string {
  * el folio solo, y el navegador sigue reconociendo el archivo por el Content-Type que
  * manda /api/descargar.
  */
+/**
+ * Sucursal a la que va la compra. Sin destino la mercancía entró a la bodega, y se
+ * nombra igual que en el selector de destino de "Nueva compra".
+ */
+function compraSucursal(compra: Pick<CompraType, "destination_pharmacy">): string {
+  return compra.destination_pharmacy?.nombre ?? "Bodega central";
+}
+
 function nombreDescargaFactura(compra: Pick<CompraType, "id">, nombreArchivo: string): string {
   const extension = nombreArchivo.match(/\.[^.]+$/)?.[0].toLowerCase() ?? "";
   return `Factura de compra ${compraFolio(compra)}${extension}`;
@@ -222,16 +230,18 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
               <TableHead className="w-24">#</TableHead>
               <TableHead>Fecha / Hora</TableHead>
               <TableHead>Proveedor</TableHead>
+              <TableHead>Sucursal</TableHead>
               <TableHead className="text-center">Productos</TableHead>
               <TableHead>Operador</TableHead>
-              <TableHead className="text-center">Estado</TableHead>
               <TableHead className="text-center">Factura</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead className="text-center">Estado</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                   No hay compras que coincidan con los filtros
                 </TableCell>
               </TableRow>
@@ -258,6 +268,7 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
                     <TableCell className="font-medium">
                       {compra.proveedor?.name ?? <span className="text-muted-foreground">—</span>}
                     </TableCell>
+                    <TableCell className="text-sm">{compraSucursal(compra)}</TableCell>
                     <TableCell className="text-center text-muted-foreground">
                       {new Set((compra.items ?? []).map((i) => i.product?.documentId ?? i.productName)).size}
                     </TableCell>
@@ -265,16 +276,21 @@ export function ComprasTable({ compras, onNuevaCompra }: ComprasTableProps) {
                       {compra.operador ?? "—"}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Badge variant={compra.estado === "registrada" ? "default" : "destructive"}>
-                        {compra.estado}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-center">
                       {compra.archivo ? (
                         <Paperclip className="inline h-4 w-4 text-muted-foreground" />
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
+                    </TableCell>
+                    {/* Las compras viejas se registraron sin costos (total 0): "—" en lugar
+                        de un $0.00 que parece una compra gratis, igual que el detalle. */}
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {compra.total > 0 ? fmtMoney(compra.total) : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <Badge variant={compra.estado === "registrada" ? "default" : "destructive"}>
+                        {compra.estado}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                 );
@@ -377,6 +393,10 @@ function CompraDetailDialog({ compra, open, onClose }: CompraDetailDialogProps) 
             <div>
               <p className="text-muted-foreground">Proveedor</p>
               <p className="font-medium">{compra.proveedor?.name ?? <span className="text-muted-foreground">Sin especificar</span>}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Sucursal</p>
+              <p className="font-medium">{compraSucursal(compra)}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Operador</p>

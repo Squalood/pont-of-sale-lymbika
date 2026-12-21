@@ -15,6 +15,8 @@ export function useGetCompras({ pharmacyDocId = null, enabled = true }: Historia
     `&populate[items][populate][product][fields][1]=productName` +
     `&populate[archivo][fields][0]=url` +
     `&populate[archivo][fields][1]=name` +
+    `&populate[destination_pharmacy][fields][0]=nombre` +
+    `&populate[destination_pharmacy][fields][1]=documentId` +
     filtroSucursal("destination_pharmacy", pharmacyDocId) +
     `&sort=fecha:desc` +
     `&pagination[pageSize]=5000`;
