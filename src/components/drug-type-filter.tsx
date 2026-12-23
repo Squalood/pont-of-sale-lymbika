@@ -18,7 +18,7 @@ interface DrugTypeFilterProps {
   selectedCategory: string;
   selected: DrugTypeFilterValue;
   onSelect: (value: DrugTypeFilterValue) => void;
-  /** Con Consultas a la vista no aplica: se ve en gris y no responde. */
+  /** Con Consultas o Estudios a la vista no aplica: se ve en gris y no responde. */
   disabled?: boolean;
 }
 

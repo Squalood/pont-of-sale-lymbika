@@ -24,8 +24,9 @@ interface CajaContextType {
   /** Color y logos de la farmacia de la caja abierta (la de Lymbika sin caja). */
   marca: Marca;
   /**
-   * Consultas que cobra la farmacia de la caja abierta (documentId de service-rate). `null` =
-   * todas: la farmacia no tiene ninguna asignada (Lymbika) o no hay caja.
+   * Consultas y estudios asignados a la farmacia de la caja abierta (documentId de
+   * service-rate). `null` = ninguno asignado (Lymbika) o no hay caja. Se aplica con
+   * `serviciosDeFarmacia`.
    */
   consultasFarmacia: Set<string> | null;
   /**
@@ -84,8 +85,8 @@ export function CajaProvider({ children }: { children: React.ReactNode }) {
     [result?.pharmacy?.posConfig, result?.pharmacy?.tarifas]
   );
   const marca = useMemo(() => resolveMarca(result?.pharmacy?.marca), [result?.pharmacy?.marca]);
-  // Si la farmacia tiene consultas asignadas solo se cobran esas; sin ninguna, todas. Así la
-  // farmacia principal no tiene que relacionarse con cada consulta.
+  // Consultas y estudios comparten la relación `consultas`; qué significa que falte uno u otro
+  // lo decide `serviciosDeFarmacia`.
   const consultasFarmacia = useMemo(() => {
     const ids = (result?.pharmacy?.consultas ?? []).map((c) => c.documentId).filter(Boolean);
     return ids.length > 0 ? new Set(ids) : null;

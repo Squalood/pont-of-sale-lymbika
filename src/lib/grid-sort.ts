@@ -80,6 +80,11 @@ export function compareServices(a: ServiceRateType, b: ServiceRateType, sort: So
   }
 }
 
+/** Categorías virtuales del grid que muestran servicios y ningún producto. */
+export function esCategoriaServicio(categoria: string): boolean {
+  return categoria === "consultas" || categoria === "estudios";
+}
+
 /**
  * Los dos menús son excluyentes: elegir un orden restringe la vista a ese tipo,
  * porque ordenar por precio una lista mezclada dejaría igual los medicamentos
@@ -89,28 +94,30 @@ export function compareServices(a: ServiceRateType, b: ServiceRateType, sort: So
  * que necesitan la misma respuesta: uno para armar la lista y el otro para saber
  * qué botón pintar. Cada guarda evita un callejón sin salida:
  *
- * - `soloProductos` no aplica en la categoría "consultas", donde no hay ninguno.
+ * - `soloProductos` no aplica en "consultas" ni "estudios", donde no hay ninguno.
  * - `soloConsultas` cede ante `soloProductos` y solo cuenta donde hay consultas
  *   a la vista; si no, un orden olvidado vaciaría la pantalla sin forma de
  *   deshacerlo, porque su menú estaría escondido.
+ *
+ * En "estudios" el menú de servicios ordena los estudios; en "todos", solo las consultas.
  */
 export function gridMode(
   selectedCategory: string,
   productSort: SortState,
   serviceSort: SortState
 ) {
-  const categoriaConConsultas =
-    selectedCategory === "todos" || selectedCategory === "consultas";
+  const categoriaServicio = esCategoriaServicio(selectedCategory);
+  const categoriaConServicios = selectedCategory === "todos" || categoriaServicio;
 
   const soloProductos =
-    selectedCategory !== "consultas" && productSort.field !== SIN_ORDEN;
+    !categoriaServicio && productSort.field !== SIN_ORDEN;
   const soloConsultas =
-    categoriaConConsultas && !soloProductos && serviceSort.field !== SIN_ORDEN;
+    categoriaConServicios && !soloProductos && serviceSort.field !== SIN_ORDEN;
 
   return {
     soloProductos,
     soloConsultas,
-    mostrarMenuProductos: selectedCategory !== "consultas" && !soloConsultas,
-    mostrarMenuConsultas: categoriaConConsultas && !soloProductos,
+    mostrarMenuProductos: !categoriaServicio && !soloConsultas,
+    mostrarMenuConsultas: categoriaConServicios && !soloProductos,
   };
 }

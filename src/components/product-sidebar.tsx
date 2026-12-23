@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { RotateCcw } from "lucide-react";
 import {
+  esCategoriaServicio,
   gridMode,
   PRODUCT_SORT_OPTIONS,
   SERVICE_SORT_OPTIONS,
@@ -33,6 +34,7 @@ interface ProductSidebarProps {
   products: ProductType[];
   filteredItems: GridItem[];
   serviceRateCount: number;
+  estudiosCount: number;
   categories: CategoryType[];
   loading: boolean;
   error: string | null;
@@ -63,6 +65,7 @@ export function ProductSidebar({
   products,
   filteredItems,
   serviceRateCount,
+  estudiosCount,
   categories,
   loading,
   error,
@@ -90,6 +93,7 @@ export function ProductSidebar({
     productSort,
     serviceSort
   );
+  const enEstudios = selectedCategory === "estudios";
   const { toggleSidebar } = useSidebar();
 
   return (
@@ -130,19 +134,20 @@ export function ProductSidebar({
           barcode={barcode}
           onBarcodeChange={onBarcodeChange}
         />
-        {/* Las consultas no son de patente ni genéricas: con ellas a la vista se deshabilita.
+        {/* Consultas y estudios no son de patente ni genéricos: con ellos a la vista se deshabilita.
             No se oculta: va arriba de las categorías y ocultarlo las haría brincar al clic. */}
         <DrugTypeFilter
           products={products}
           selectedCategory={selectedCategory}
           selected={drugType}
           onSelect={onDrugTypeChange}
-          disabled={selectedCategory === "consultas"}
+          disabled={esCategoriaServicio(selectedCategory)}
         />
         <CategoryFilter
           categories={categories}
           products={products}
           serviceRateCount={serviceRateCount}
+          estudiosCount={estudiosCount}
           selected={selectedCategory}
           onSelect={onSelectCategory}
         />
@@ -190,9 +195,9 @@ export function ProductSidebar({
               {/* Con Patente / Genéricos activo no hay consultas en el grid. */}
               {mostrarMenuConsultas && drugType === "todos" && (
                 <SortMenu
-                  defaultLabel="Consultas"
-                  defaultItemLabel="Mezclado con productos"
-                  sortedPrefix="Solo consultas"
+                  defaultLabel={enEstudios ? "Estudios" : "Consultas"}
+                  defaultItemLabel={enEstudios ? "Por nombre" : "Mezclado con productos"}
+                  sortedPrefix={enEstudios ? "Estudios" : "Solo consultas"}
                   options={SERVICE_SORT_OPTIONS}
                   value={serviceSort}
                   onChange={onServiceSortChange}

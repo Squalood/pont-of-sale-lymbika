@@ -11,7 +11,7 @@ export type ServiceRateType = {
     slug: string;
     description: string | null;
     image: { id: number; url: string } | null;
-    /** Enum de Strapi. El POS solo carga "consultation" (ver useGetServiceRates). */
+    /** Enum de Strapi. El POS solo carga "consultation" y "study" (ver useGetServiceRates). */
     type: "consultation" | "procedure" | "study";
   };
   doctor: {

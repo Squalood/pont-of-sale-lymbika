@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Stethoscope, Clock, UserRound, Info } from "lucide-react";
+import { ScanLine, Stethoscope, Clock, UserRound, Info } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { urlImagen } from "@/lib/media";
 import { fmtMoney } from "@/lib/format";
@@ -30,6 +30,7 @@ export function ServiceCard({ service, onClick }: ServiceCardProps) {
   const [descOpen, setDescOpen] = useState(false);
 
   if (!service.medical_service) return null;
+  const esEstudio = service.medical_service.type === "study";
 
   return (
     <Card
@@ -53,7 +54,7 @@ export function ServiceCard({ service, onClick }: ServiceCardProps) {
           </div>
         ) : (
           <div className="flex h-10 w-10 items-center justify-center rounded bg-blue-50 text-blue-500">
-            <Stethoscope className="h-5 w-5" />
+            {esEstudio ? <ScanLine className="h-5 w-5" /> : <Stethoscope className="h-5 w-5" />}
           </div>
         )}
         <div className="flex items-center gap-1">
@@ -67,9 +68,9 @@ export function ServiceCard({ service, onClick }: ServiceCardProps) {
           )}
           <Badge
             variant="outline"
-            className={`text-xs ${service.medical_service?.type === "consultation" ? "border-blue-300 text-blue-600" : "border-purple-300 text-purple-600"}`}
+            className={`text-xs ${esEstudio ? "border-teal-300 text-teal-600" : "border-blue-300 text-blue-600"}`}
           >
-            {service.medical_service?.type === "consultation" ? "Consulta" : "Procedimiento"}
+            {esEstudio ? "Estudio" : "Consulta"}
           </Badge>
         </div>
       </div>

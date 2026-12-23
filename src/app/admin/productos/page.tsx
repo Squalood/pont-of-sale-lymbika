@@ -11,12 +11,13 @@ import { ImportProductsButton } from "@/components/admin/import-products-dialog"
 import { useGetServiceRates } from "@/api/getServiceRates";
 import { usePermisos } from "@/lib/permisos-context";
 
-type Tab = "productos" | "consultas";
+type Tab = "productos" | "consultas" | "estudios";
 
 /** Cada pestaña abre su propia colección en el content manager. */
 const STRAPI_COLLECTION: Record<Tab, string> = {
   productos: "api::product.product?page=1&pageSize=10&sort=productName%3AASC",
   consultas: "api::service-rate.service-rate?page=1&pageSize=10",
+  estudios: "api::service-rate.service-rate?page=1&pageSize=10",
 };
 
 export default function ProductosPage() {
@@ -28,7 +29,8 @@ export default function ProductosPage() {
     tab === "productos" ? "api::product.product.update" : "api::service-rate.service-rate.update"
   );
   // Aquí y no en la tabla, para que la pestaña muestre el conteo antes de abrirla.
-  const services = useGetServiceRates();
+  const services = useGetServiceRates("consultation");
+  const studies = useGetServiceRates("study");
   // La tabla pide sus datos al montarse; después de importar se vuelve a montar para que
   // muestre lo nuevo (se pierden los filtros, pero los datos cambiaron en masa).
   const [tablaVersion, setTablaVersion] = useState(0);
@@ -69,6 +71,9 @@ export default function ProductosPage() {
           <TabsTrigger value="consultas">
             Consultas{!services.loading && ` (${services.result.length})`}
           </TabsTrigger>
+          <TabsTrigger value="estudios">
+            Estudios{!studies.loading && ` (${studies.result.length})`}
+          </TabsTrigger>
         </TabsList>
 
         {/* forceMount: cambiar de pestaña no debe tirar la página, filtros ni la
@@ -90,6 +95,18 @@ export default function ProductosPage() {
             services={services.result}
             loading={services.loading}
             error={services.error}
+          />
+        </TabsContent>
+        <TabsContent
+          value="estudios"
+          forceMount
+          className="min-h-0 flex flex-col data-[state=inactive]:hidden"
+        >
+          <ServicesTable
+            nombre="estudio"
+            services={studies.result}
+            loading={studies.loading}
+            error={studies.error}
           />
         </TabsContent>
       </Tabs>

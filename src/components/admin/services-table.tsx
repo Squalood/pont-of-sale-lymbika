@@ -53,20 +53,22 @@ const SORT_OPTIONS: {
 const COLUMNS = 8;
 
 type Props = {
+  /** Qué se lista, en singular: cambia los textos, no el comportamiento. */
+  nombre?: "consulta" | "estudio";
   services: ServiceRateType[];
   loading: boolean;
   error: string | null;
 };
 
 /**
- * Tarifas de consulta. Son pocas (~44) y llegan completas con
+ * Tarifas de consultas o de estudios. Son pocas (~44 y ~150) y llegan completas con
  * `useGetServiceRates`, así que búsqueda y orden se hacen aquí sin paginar.
  *
  * Solo el precio se edita, con el mismo patrón por fila que la tabla de
  * productos. Ojo: las mismas tarifas alimentan el sitio web, así que el cambio
  * se ve también ahí.
  */
-export function ServicesTable({ services, loading, error }: Props) {
+export function ServicesTable({ nombre = "consulta", services, loading, error }: Props) {
   const [search, setSearch] = useState("");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -95,7 +97,7 @@ export function ServicesTable({ services, loading, error }: Props) {
   }
 
   async function saveEdit(service: ServiceRateType) {
-    const name = service.medical_service?.name ?? "Consulta";
+    const name = service.medical_service?.name ?? (nombre === "estudio" ? "Estudio" : "Consulta");
     const price = parseFloat(draftPrice);
     // `price` es requerido en Strapi: vacío o negativo no se manda.
     if (isNaN(price) || price < 0) {
@@ -161,7 +163,7 @@ export function ServicesTable({ services, loading, error }: Props) {
       {/* Filtros */}
       <div className="shrink-0 flex flex-wrap items-center gap-3">
         <Input
-          placeholder="Buscar por consulta o doctor..."
+          placeholder={`Buscar por ${nombre} o doctor...`}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
@@ -200,13 +202,13 @@ export function ServicesTable({ services, loading, error }: Props) {
         </DropdownMenu>
 
         <span className="text-sm text-muted-foreground">
-          {rows.length} consulta{rows.length !== 1 ? "s" : ""}
+          {rows.length} {nombre}{rows.length !== 1 ? "s" : ""}
         </span>
       </div>
 
       {error && (
         <p className="shrink-0 text-sm text-destructive">
-          Error al cargar consultas: {error}
+          Error al cargar {nombre}s: {error}
         </p>
       )}
 
@@ -216,7 +218,7 @@ export function ServicesTable({ services, loading, error }: Props) {
           <TableHeader>
             <TableRow>
               <TableHead className="w-12"></TableHead>
-              <TableHead>Consulta</TableHead>
+              <TableHead>{nombre === "estudio" ? "Estudio" : "Consulta"}</TableHead>
               <TableHead className="hidden md:table-cell">Doctor</TableHead>
               <TableHead className="hidden lg:table-cell text-right">Duración</TableHead>
               <TableHead className="text-right" title="Tarifa sin impuesto. Es el valor que se guarda y el único editable.">
@@ -269,7 +271,7 @@ export function ServicesTable({ services, loading, error }: Props) {
                         className="rounded object-cover w-9 h-9"
                       />
                     ) : (
-                      <span className="text-2xl">🩺</span>
+                      <span className="text-2xl">{nombre === "estudio" ? "🩻" : "🩺"}</span>
                     )}
                   </TableCell>
 

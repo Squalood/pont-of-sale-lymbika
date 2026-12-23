@@ -5,6 +5,7 @@ import {
   HeartPulse,
   Package,
   Pill,
+  ScanLine,
   Sparkles,
   Stethoscope,
   Syringe,
@@ -63,7 +64,7 @@ interface FilterChipProps {
   onClick: () => void;
 }
 
-/** Chip de filtro del grid con su contador (Todos, Consultas y cada categoría). */
+/** Chip de filtro del grid con su contador (Consultas, Estudios y cada categoría). */
 export function FilterChip({ icon: Icono, label, count, active, onClick }: FilterChipProps) {
   return (
     <Button
@@ -87,6 +88,8 @@ interface CategoryFilterProps {
   categories: CategoryType[];
   products: ProductType[];
   serviceRateCount?: number;
+  /** Estudios que cobra la farmacia de la caja; con 0 no sale el chip. */
+  estudiosCount?: number;
   selected: string;
   onSelect: (category: string) => void;
 }
@@ -95,7 +98,7 @@ interface CategoryFilterProps {
  * Sin chip "Todos": el "Todos" de las Tabs de arriba es de Patente / Genéricos, no de categoría.
  * Para volver a ver todas las categorías se pulsa otra vez la categoría activa.
  */
-export function CategoryFilter({ categories, products, serviceRateCount, selected, onSelect }: CategoryFilterProps) {
+export function CategoryFilter({ categories, products, serviceRateCount, estudiosCount = 0, selected, onSelect }: CategoryFilterProps) {
   function toggle(value: string) {
     onSelect(selected === value ? "todos" : value);
   }
@@ -117,6 +120,18 @@ export function CategoryFilter({ categories, products, serviceRateCount, selecte
               count={serviceRateCount}
               active={selected === "consultas"}
               onClick={() => toggle("consultas")}
+            />
+          </CarouselItem>
+        )}
+
+        {estudiosCount > 0 && (
+          <CarouselItem className="basis-auto pl-2">
+            <FilterChip
+              icon={ScanLine}
+              label="Estudios"
+              count={estudiosCount}
+              active={selected === "estudios"}
+              onClick={() => toggle("estudios")}
             />
           </CarouselItem>
         )}

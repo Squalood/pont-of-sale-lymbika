@@ -32,10 +32,12 @@ import { ResumenCierreScreen } from "@/components/resumen-cierre-screen";
 import { Loader2 } from "lucide-react";
 import { useMultiCart, MAX_CARTS } from "@/hooks/useMultiCart";
 import { normalize } from "@/lib/search";
+import { serviciosDeFarmacia } from "@/lib/servicios-farmacia";
 import {
   compareProducts,
   compareServices,
   DEFAULT_SORT,
+  esCategoriaServicio,
   gridMode,
   SIN_ORDEN,
   type SortState,
@@ -68,11 +70,11 @@ export default function Home() {
     });
   }, []);
   const { result: categories } = useGetCategories();
-  const { result: todasLasConsultas } = useGetServiceRates();
-  // Solo las consultas que cobra la farmacia de la caja; sin ninguna asignada, todas.
-  const serviceRates = useMemo(
-    () => (consultasFarmacia ? todasLasConsultas.filter((sr) => consultasFarmacia.has(sr.documentId)) : todasLasConsultas),
-    [todasLasConsultas, consultasFarmacia]
+  const { result: todasLasConsultas } = useGetServiceRates("consultation");
+  const { result: todosLosEstudios } = useGetServiceRates("study");
+  const { consultas, estudios } = useMemo(
+    () => serviciosDeFarmacia(todasLasConsultas, todosLosEstudios, consultasFarmacia),
+    [todasLasConsultas, todosLosEstudios, consultasFarmacia]
   );
   const [products, setProducts] = useState<ProductType[]>([]);
 
@@ -106,7 +108,7 @@ export default function Home() {
   }
 
   // Patente / Genéricos deja fuera las consultas: un orden de "solo consultas" activo dejaría
-  // el grid vacío, así que se apaga. Y al ir a Consultas el filtro no aplica.
+  // el grid vacío, así que se apaga. Y al ir a Consultas o Estudios el filtro no aplica.
   function cambiarDrugType(next: DrugTypeFilterValue) {
     setDrugType(next);
     if (next !== "todos") setServiceSort(DEFAULT_SORT);
@@ -114,7 +116,7 @@ export default function Home() {
 
   function cambiarCategoria(next: string) {
     setSelectedCategory(next);
-    if (next === "consultas") setDrugType("todos");
+    if (esCategoriaServicio(next)) setDrugType("todos");
   }
 
   // Cuántos filtros del grid no están como al abrir el POS. Los cajeros reportaban "no salen
@@ -171,7 +173,7 @@ export default function Home() {
 
   const serviceSearchIndex = useMemo(() => {
     const index = new Map<number, { nombre: string; doctor: string }>();
-    for (const sr of serviceRates) {
+    for (const sr of [...consultas, ...estudios]) {
       if (!sr.medical_service) continue;
       index.set(sr.id, {
         nombre: normalize(sr.medical_service.name),
@@ -179,7 +181,7 @@ export default function Home() {
       });
     }
     return index;
-  }, [serviceRates]);
+  }, [consultas, estudios]);
 
   const { items: filteredItems, ocultosSinStock } = useMemo(() => {
     // Lo único que se normaliza por pulsación es el término tecleado.
@@ -195,7 +197,7 @@ export default function Home() {
     // vender en negativo (el stock del sistema puede ir atrasado).
     const filtrarStock = soloConStock && !barcodeTerm;
 
-    const productItems: ProductGridItem[] = selectedCategory === "consultas" || soloConsultas
+    const productItems: ProductGridItem[] = esCategoriaServicio(selectedCategory) || soloConsultas
       ? []
       : products
           .filter((p) => {
@@ -221,9 +223,18 @@ export default function Home() {
       productItems.sort((a, b) => compareProducts(a.data, b.data, productSort));
     }
 
-    // Las consultas no son de patente ni genéricas: con ese filtro activo no salen.
-    const serviceItems: ServiceGridItem[] = !soloProductos && drugType === "todos" && (selectedCategory === "todos" || selectedCategory === "consultas")
-      ? serviceRates
+    // Los estudios son una lista larga (152 en RC Farma): fuera de su categoría solo salen al
+    // buscar, y no con el orden "Solo consultas".
+    const servicios =
+      selectedCategory === "estudios" ? estudios
+      : selectedCategory === "consultas" ? consultas
+      : selectedCategory !== "todos" ? []
+      : term && !soloConsultas ? [...consultas, ...estudios]
+      : consultas;
+
+    // Los servicios no son de patente ni genéricos: con ese filtro activo no salen.
+    const serviceItems: ServiceGridItem[] = !soloProductos && drugType === "todos"
+      ? servicios
           .filter((sr) => {
             if (!sr.medical_service) return false;
             const idx = serviceSearchIndex.get(sr.id);
@@ -241,7 +252,7 @@ export default function Home() {
     // deja pocos productos casando y las sube a la primera página.
     const items: GridItem[] = [...productItems, ...serviceItems];
     return { items, ocultosSinStock };
-  }, [products, serviceRates, search, barcode, selectedCategory, drugType, soloConStock, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
+  }, [products, consultas, estudios, search, barcode, selectedCategory, drugType, soloConStock, productSearchIndex, serviceSearchIndex, productSort, serviceSort]);
 
   // Selección condicional de lote al agregar:
   //  - 0 lotes vendibles → agregar directo, se vende solo por stock_central (producto aún sin lotear).
@@ -396,7 +407,8 @@ export default function Home() {
         <ProductSidebar
           products={products}
           filteredItems={filteredItems}
-          serviceRateCount={serviceRates.length}
+          serviceRateCount={consultas.length}
+          estudiosCount={estudios.length}
           categories={categories}
           loading={loadingProducts}
           error={errorProducts}
