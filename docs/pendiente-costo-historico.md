@@ -3,6 +3,14 @@
 Estado: **resuelto** el 2026-09-17. Reportado el día anterior por el mostrador, con dos exports
 que lo demostraban.
 
+> **Actualización 24-dic-2026: costo real por lote.** Lo que este documento dejaba fuera ("congela
+> lo que el catálogo decía ese día, no lo que costó la pieza") quedó resuelto. Cada lote guarda su
+> costo (`inventory-lot.unitCost`, desde la compra) y al descontar la venta el servidor escribe en
+> `unitCost` el promedio de los lotes que salieron. Sin costo de lote usa `product.ultimoCosto`
+> (última compra, campo privado) y, si tampoco hay, el `priceMember` que mandó el POS: así se cubre
+> la mercancía sin lotear, que era la razón para no hacerlo en septiembre. Las ventas anteriores no
+> se reescriben. Los lotes que ya existían se llenan con `Lymbika-Backend/scripts/llenar-costo-lotes.js`.
+
 ## Qué pasaba
 
 El reporte por producto le preguntaba el costo al **catálogo, al momento de exportar**, y el

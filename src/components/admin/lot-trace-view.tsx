@@ -14,6 +14,7 @@ import { getLotTrace, type LotTrace, type LotTraceMovement } from "@/api/posStoc
 import { fetchVenta } from "@/api/getVentas";
 import { fmtCaducidad } from "@/lib/venta-lotes";
 import { downloadCSV } from "@/lib/csv";
+import { fmtMoney } from "@/lib/format";
 import type { VentaType } from "@/types/venta";
 import { PERMISO_EXPORTAR_CSV, usePermisos } from "@/lib/permisos-context";
 
@@ -171,6 +172,8 @@ export function LotTraceView({ lotDocumentId }: { lotDocumentId: string }) {
           <TableHeader>
             <TableRow>
               <TableHead>Ubicación</TableHead>
+              <TableHead>Proveedor</TableHead>
+              <TableHead className="text-right" title="Lo que costó cada pieza en la compra, sin IVA">Costo</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead className="text-right">Inicial</TableHead>
               <TableHead className="text-right">Existencia</TableHead>
@@ -181,6 +184,8 @@ export function LotTraceView({ lotDocumentId }: { lotDocumentId: string }) {
             {locations.map((l) => (
               <TableRow key={l.documentId}>
                 <TableCell>{l.locationName}</TableCell>
+                <TableCell>{l.supplierName ?? "—"}</TableCell>
+                <TableCell className="text-right">{l.unitCost != null ? fmtMoney(l.unitCost) : "—"}</TableCell>
                 <TableCell>
                   <Badge variant={l.state === "activo" ? "default" : "secondary"}>{STATE_LABEL[l.state] ?? l.state}</Badge>
                 </TableCell>

@@ -136,7 +136,8 @@ export function useCheckout({
               totalLine: getPrice(item) * item.quantity,
               // Snapshots del costo y la tasa: el catálogo solo recuerda la última compra, así
               // que leerlos al exportar reescribía el pasado. `null` y nunca 0: un 0 se leería
-              // como "costó cero".
+              // como "costó cero". El costo es provisional: al descontar, el servidor lo cambia
+              // por el de los lotes de los que salió (o el último de compra), si lo conoce.
               unitCost: item.product.priceMember ?? null,
               tax: itemImpuesto(item, fronterizo),
               ...manual,

@@ -182,12 +182,10 @@ export function exportVentasCSV(ventas: VentaType[], naming: CsvNaming, membersh
  * histórica: confirmar una compra sobrescribe `priceMember` e `impuesto` del producto, así
  * que leerlos hoy reescribía el costo y el IVA de todas sus ventas pasadas.
  *
- * El costo y el precio se copian del MISMO objeto `item.product` en el MISMO instante del
- * checkout. Por eso `Retorno = 0` en membresía deja de ser coincidencia y pasa a ser un
- * invariante estructural, que es lo que hace válido a `scripts/validar-margen.mjs`.
- *
- * Lo que el snapshot NO arregla: congela lo que el catálogo decía ese día, no lo que costó la
- * pieza concreta. Dos líneas de lotes distintos del mismo producto guardan el mismo costo.
+ * Desde el costo por lote (dic-2026) `unitCost` es lo que costaron las piezas que salieron: el
+ * servidor lo escribe al descontar, con el costo de sus lotes o, si no lo tienen, el último de
+ * compra. Solo sin ninguno de los dos queda el `priceMember` que mandó el POS. Por eso
+ * `Retorno` en membresía ya no es 0 por construcción: es lo que de verdad se ganó o perdió.
  *
  * `Total` es exacto siempre: es el `totalLine` que quedó grabado en la venta. En servicios
  * `Costo unitario` va vacío, porque no tienen costo de proveedor.
@@ -202,9 +200,8 @@ export function exportVentasCSV(ventas: VentaType[], naming: CsvNaming, membersh
  * es un cargo de la forma de pago, no del precio, y vive solo en `ventas.csv`.
  *
  * `Retorno` es `Subtotal − Costo total`, sin casos por tarifa: los dos vienen sin impuesto,
- * así que la resta mide el negocio. Membresía cae en 0 y Proveedor en el 10 % del fee por
- * la tarifa misma, no porque el reporte lo imponga — si alguno se sale de ahí, es una señal
- * real y no un artefacto.
+ * así que la resta mide el negocio. Membresía ronda 0 y Proveedor el 10 % del fee mientras el
+ * precio de miembro sea igual al costo; si se separan, el retorno lo muestra.
  */
 export function exportVentasPorProductoCSV(
   ventas: VentaType[],
@@ -269,12 +266,7 @@ export function exportVentasPorProductoCSV(
         const costoUnitario = item.unitCost ?? product?.priceMember ?? null;
         const costoTotal = costoUnitario != null ? costoUnitario * item.quantity : null;
         // Qué dejó este renglón: una sola resta, sin casos por tarifa. Subtotal y Costo
-        // total están los dos sin impuesto, así que la resta mide el negocio de verdad —
-        // y cada tarifa cae donde debe sin que el reporte lo imponga:
-        //   Mostrador   → el margen real
-        //   Membresía   → 0, porque se vende al costo de proveedor
-        //   Proveedor   → el 10 % del fee, que va dentro del precio
-        // Si alguna se sale de ahí, es una señal que hay que ver, no un artefacto.
+        // total están los dos sin impuesto, así que la resta mide el negocio de verdad.
         //
         // Sin costo capturado se deja vacío, no en cero: un cero se leería como una venta
         // que no dejó nada.

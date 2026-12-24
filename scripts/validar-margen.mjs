@@ -24,7 +24,10 @@
  *    Histórico y no se corrige.
  *  - **Deriva del catálogo**, solo antes del corte: el costo cambió entre la venta y la
  *    exportación (ver `docs/pendiente-costo-historico.md`). Tampoco se corrige.
- *  - **Revisar**: todo lo que no cuadra desde el corte. Ahí el costo ya va congelado en la
+ *  - **Costo real**, desde `CORTE_COSTO_REAL`: el costo ya es el de los lotes que salieron y no
+ *    el `priceMember`, así que el retorno de membresía y proveedor puede ser otro sin que haya
+ *    error. Se informa, pero no pide acción.
+ *  - **Revisar**: todo lo que no cuadra entre los dos cortes. Ahí el costo ya va congelado en la
  *    línea, así que no puede ser deriva: es un precio tecleado a mano en el carrito, o una
  *    anomalía real. Es el único cubo que pide acción, y el único que mueve el exit code.
  */
@@ -37,6 +40,9 @@ const FEE_RATE = 0.1;
 
 /** Día en que se arreglaron el cobro del IVA y el congelado de costo. Ver el encabezado. */
 const CORTE = "2026-09-17";
+
+/** Día en que la venta empezó a guardar el costo de sus lotes. Desde aquí el retorno es libre. */
+const CORTE_COSTO_REAL = "2026-12-24";
 
 /** Parser de CSV con comillas: los nombres de producto traen comas y comillas escapadas. */
 function parseCSV(text) {
@@ -143,6 +149,7 @@ function main() {
     ok: [],
     baseFiscal: [],
     deriva: [],
+    costoReal: [],
     revisar: [],
     sinCosto: [],
     mostrador: [],
@@ -196,6 +203,7 @@ function main() {
     // Las dos explicaciones benignas solo existen antes del corte. Desde el corte el costo va
     // congelado en la línea y el IVA se cobra bien, así que cualquier desviación —incluso una
     // que imite la firma del IVA— es algo que pasó hoy y hay que mirar.
+    else if (iso != null && iso >= CORTE_COSTO_REAL) cubos.costoReal.push(ref);
     else if (!viejo) cubos.revisar.push(ref);
     // Firma del cobro viejo: se cobraba el costo neto como si fuera el total, así que el
     // retorno sale corrido justo el IVA de la línea.
@@ -204,7 +212,11 @@ function main() {
   }
 
   const validadas =
-    cubos.ok.length + cubos.baseFiscal.length + cubos.deriva.length + cubos.revisar.length;
+    cubos.ok.length +
+    cubos.baseFiscal.length +
+    cubos.deriva.length +
+    cubos.costoReal.length +
+    cubos.revisar.length;
   const money = (n) => n.toFixed(2).padStart(9);
   const n5 = (n) => String(n).padStart(5);
 
@@ -217,7 +229,8 @@ function main() {
   console.log(`  ✓ Cumplen el invariante      ${n5(cubos.ok.length)}`);
   console.log(`  · IVA de línea               ${n5(cubos.baseFiscal.length)}   antes del ${CORTE}, no se corrige`);
   console.log(`  · Deriva del catálogo        ${n5(cubos.deriva.length)}   antes del ${CORTE}, no se corrige`);
-  console.log(`  ⚠ Revisar                    ${n5(cubos.revisar.length)}   desde el ${CORTE}: ya no puede ser deriva`);
+  console.log(`  · Costo real distinto        ${n5(cubos.costoReal.length)}   desde el ${CORTE_COSTO_REAL}, es la ganancia o pérdida real`);
+  console.log(`  ⚠ Revisar                    ${n5(cubos.revisar.length)}   del ${CORTE} al ${CORTE_COSTO_REAL}: ya no puede ser deriva`);
 
   if (sinFecha) {
     console.log(`\n  Aviso: ${sinFecha} renglón(es) con Fecha ilegible; van a "Revisar".`);

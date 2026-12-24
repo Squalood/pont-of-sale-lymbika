@@ -46,6 +46,8 @@ export interface DispensedLot {
   quantity: number;
   /** Solo en devoluciones: lote del que salió la pieza al venderse. */
   fromLotDocumentId?: string | null;
+  /** Solo en ventas: costo del lote por pieza, sin IVA. `null` = el lote no lo tiene. */
+  unitCost?: number | null;
 }
 
 export interface VentaItemType {

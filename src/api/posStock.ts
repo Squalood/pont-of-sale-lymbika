@@ -228,6 +228,10 @@ export interface LotTraceLocation {
   initialQuantity: number | null;
   discardedQuantity: number | null;
   state: "activo" | "agotado" | "vencido";
+  /** Lo que costó cada pieza, sin IVA. Ausente con un backend anterior al campo. */
+  unitCost?: number | null;
+  /** Proveedor de la compra con la que entró el lote. */
+  supplierName?: string | null;
 }
 
 export interface LotTraceSale {
