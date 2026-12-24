@@ -7,7 +7,8 @@ import { authFetch } from "@/lib/auth";
 /**
  * Lo que necesitan los desplegables al pintar y al elegir un producto: el nombre
  * y el precio que se muestran, más el documentId y el stock que se escriben
- * después. Sin `populate`: ninguno de los dos autocompletados pinta imagen.
+ * después. `impuesto` lo necesita la compra: al confirmar reescribe la tasa del
+ * producto con la que precargó, y sin el campo la dejaba en "sin IVA". Sin `populate`: ninguno de los dos autocompletados pinta imagen.
  */
 const FIELDS = [
   "documentId",
@@ -18,6 +19,7 @@ const FIELDS = [
   "price",
   "priceMember",
   "stock_central",
+  "impuesto",
 ];
 
 /** Se busca por lo que el usuario tiene a la vista: caja, receta o etiqueta. */
