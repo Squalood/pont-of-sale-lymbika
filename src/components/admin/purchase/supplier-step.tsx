@@ -174,7 +174,8 @@ export function SupplierStep({
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancelar</Button>
-        <Button onClick={onNext}>Siguiente</Button>
+        {/* Obligatorio: sin proveedor la compra no sirve para comparar costos. */}
+        <Button onClick={onNext} disabled={!proveedorDocId}>Siguiente</Button>
       </DialogFooter>
     </>
   );

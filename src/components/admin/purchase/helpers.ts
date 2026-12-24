@@ -1,6 +1,6 @@
 import { productImpuesto, type ImpuestoProducto } from "@/lib/pricing";
 import type { ProductType } from "@/types/product";
-import { LocalPurchaseItem, LoteRow } from "./types";
+import { LocalPurchaseItem, LoteRow, OpcionPrecioCatalogo } from "./types";
 
 /** Tasa decimal del IVA de la compra. */
 export function ivaTasa(iva?: "iva8" | "iva16" | "exento"): number {
@@ -42,9 +42,59 @@ export function itemCostoMasAlto(item: LocalPurchaseItem): number {
   return item.lotes.reduce((max, l) => Math.max(max, l.costoUnitario || 0), 0);
 }
 
-/** Costo que hereda el producto en el catalogo: el tecleado a mano, o el mas alto. */
+/** Nombre en pantalla de `priceMember`: "precio de catálogo" se confundía con el de mostrador. */
+export const ETIQUETA_PRECIO_CATALOGO = "Precio Miembro/Proveedor s/IVA";
+
+/**
+ * Opción de precio de catálogo si el operador no elige. `priceMember` es también el precio de
+ * membresía: si la compra salió más cara hay que subirlo para no vender abajo del costo, pero
+ * si salió más barata no se le baja al cliente sin que alguien lo decida.
+ */
+export function opcionSugerida(item: LocalPurchaseItem): OpcionPrecioCatalogo {
+  const actual = item.precioCatalogoActual ?? 0;
+  return actual <= 0 || itemCostoMasAlto(item) > actual ? "compra" : "actual";
+}
+
+export function opcionPrecio(item: LocalPurchaseItem): OpcionPrecioCatalogo {
+  return item.opcionPrecio ?? opcionSugerida(item);
+}
+
+/** Precio con el que quedará el producto en el catálogo; 0 = sin precio (no se escribe). */
 export function itemCostoParaCatalogo(item: LocalPurchaseItem): number {
-  return item.costoCatalogo ?? itemCostoMasAlto(item);
+  switch (opcionPrecio(item)) {
+    case "actual":
+      return item.precioCatalogoActual ?? 0;
+    case "otro":
+      return item.costoCatalogo ?? 0;
+    default:
+      return itemCostoMasAlto(item);
+  }
+}
+
+/** La compra va a mover el precio de catálogo del producto. */
+export function cambiaPrecioCatalogo(item: LocalPurchaseItem): boolean {
+  const nuevo = itemCostoParaCatalogo(item);
+  return nuevo > 0 && nuevo !== item.precioCatalogoActual;
+}
+
+/** Eligió "Otro" y lo dejó vacío: no se sabe qué precio quiere, así que no se deja avanzar. */
+export function faltaOtroPrecio(item: LocalPurchaseItem): boolean {
+  return opcionPrecio(item) === "otro" && !(item.costoCatalogo && item.costoCatalogo > 0);
+}
+
+/**
+ * Pone en los renglones el último costo de ese proveedor (o el del catálogo si nunca se le ha
+ * comprado), sin tocar los que el operador ya tecleó.
+ */
+export function conCostoInicial(item: LocalPurchaseItem, proveedorDocId: string): LocalPurchaseItem {
+  const costo =
+    item.costosProveedor?.find((c) => c.proveedorDocId === proveedorDocId)?.costo ??
+    item.precioCatalogoActual ??
+    0;
+  return {
+    ...item,
+    lotes: item.lotes.map((l) => (l.costoManual ? l : { ...l, costoUnitario: costo })),
+  };
 }
 
 export function comprasTotal(items: LocalPurchaseItem[]): number {

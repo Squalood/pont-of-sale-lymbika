@@ -45,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, SquarePen, Save, CircleX, ArrowUpDown, ExternalLink, ClipboardList } from "lucide-react";
+import { Loader2, SquarePen, Save, CircleX, ArrowUpDown, ExternalLink, ClipboardList, Scale } from "lucide-react";
 import { getFichaPrompt } from "@/api/productsCsv";
 import {
   DropdownMenu,
@@ -56,6 +56,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { CostosProveedorDialog } from "@/components/admin/costos-proveedor-dialog";
 import { TablePagination } from "@/components/admin/table-pagination";
 import { fmtInt, fmtMoney } from "@/lib/format";
 
@@ -104,6 +105,9 @@ export function ProductsTable() {
   // Sin Product → update (p. ej. el cajero) la tabla es de consulta: sin lápiz ni enlace a Strapi.
   const { puede } = usePermisos();
   const puedeEditar = puede("api::product.product.update");
+  // La comparación lee las compras: sin ese permiso, no sale el botón.
+  const puedeVerCostos = puede("api::compra-pos.compra-pos.find");
+  const [costosDe, setCostosDe] = useState<ProductType | null>(null);
   const [draft, setDraft] = useState<RowDraft | null>(null);
   const [rowSaving, setRowSaving] = useState(false);
 
@@ -402,6 +406,16 @@ export function ProductsTable() {
                           </a>
                         )}
                         {puede("api::export.export.fichaPrompt") && <CopiarPromptFicha product={product} />}
+                        {puedeVerCostos && (
+                          <button
+                            type="button"
+                            onClick={() => setCostosDe(product)}
+                            title="Comparar costos por proveedor"
+                            className="shrink-0 text-muted-foreground hover:text-primary"
+                          >
+                            <Scale className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                       {product.sku && (
                         <span className="text-xs text-muted-foreground">{product.sku}</span>
@@ -581,6 +595,8 @@ export function ProductsTable() {
           </TableBody>
         </Table>
       </div>
+
+      {costosDe && <CostosProveedorDialog product={costosDe} onClose={() => setCostosDe(null)} />}
 
       {/* Paginación */}
       <div className="shrink-0">

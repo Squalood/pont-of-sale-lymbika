@@ -6,8 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { ProveedorType } from "@/types/proveedor";
 import { LocalPurchaseItem } from "./types";
-import { itemQuantity, itemTotalLine } from "./helpers";
-import { fmtNum } from "@/lib/format";
+import { ETIQUETA_PRECIO_CATALOGO, cambiaPrecioCatalogo, itemCostoParaCatalogo, itemQuantity, itemTotalLine } from "./helpers";
+import { fmtMoney, fmtNum } from "@/lib/format";
 
 interface ConfirmStepProps {
   selectedProveedor: ProveedorType | null;
@@ -88,6 +88,15 @@ export function ConfirmStep({
                   </li>
                 ))}
               </ul>
+              {/* También es lo que paga el cliente con membresía: el cambio se ve antes de guardar. */}
+              <p className={`pl-3 text-xs ${cambiaPrecioCatalogo(item) ? "font-medium" : "text-muted-foreground"}`}>
+                {ETIQUETA_PRECIO_CATALOGO}:{" "}
+                {cambiaPrecioCatalogo(item)
+                  ? `${item.precioCatalogoActual ? fmtMoney(item.precioCatalogoActual) : "sin precio"} → ${fmtMoney(itemCostoParaCatalogo(item))}`
+                  : item.precioCatalogoActual
+                    ? `${fmtMoney(item.precioCatalogoActual)} (sin cambio)`
+                    : "sin precio"}
+              </p>
             </div>
           ))}
         </div>

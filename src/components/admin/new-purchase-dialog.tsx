@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -15,14 +15,18 @@ import { useGetProveedores } from "@/api/getProveedores";
 import { postUpload } from "@/api/postUpload";
 import { postCompra } from "@/api/postCompra";
 import { patchProduct } from "@/api/patchProduct";
+import { fetchComprasDeProducto } from "@/api/getComprasDeProducto";
+import { costosPorProveedor, type CostoProveedor } from "@/lib/costos-proveedor";
 import { fetchPharmacies } from "@/api/getPharmacies";
 import { avisoStockPendiente, runOrQueue } from "@/lib/pending-stock";
 import { usePermisos } from "@/lib/permisos-context";
 import { useCaja } from "@/lib/caja-context";
 import { PharmacyType } from "@/types/pharmacy";
 import { getUser } from "@/lib/auth";
-import { LocalPurchaseItem, LoteRow } from "./purchase/types";
+import { LocalPurchaseItem, LoteRow, OpcionPrecioCatalogo } from "./purchase/types";
 import {
+  cambiaPrecioCatalogo,
+  conCostoInicial,
   itemQuantity,
   itemCostoParaCatalogo,
   loteTotalLine,
@@ -63,6 +67,9 @@ export function NewPurchaseDialog({
 
   // Shared state across steps
   const [proveedorDocId, setProveedorDocId] = useState<string>("");
+  // Los costos llegan después de agregar el producto: al aplicarlos se usa el proveedor de ese
+  // momento, no el que había cuando se pidieron.
+  const proveedorRef = useRef("");
   const [localProveedores, setLocalProveedores] = useState<ProveedorType[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [notas, setNotas] = useState("");
@@ -94,8 +101,15 @@ export function NewPurchaseDialog({
 
   const total = comprasTotal(items);
 
+  function handleProveedorChange(id: string) {
+    proveedorRef.current = id;
+    setProveedorDocId(id);
+    setItems((prev) => prev.map((item) => conCostoInicial(item, id)));
+  }
+
   function resetDialog() {
     setStep("proveedor");
+    proveedorRef.current = "";
     setProveedorDocId("");
     setLocalProveedores([]);
     setFile(null);
@@ -121,11 +135,29 @@ export function NewPurchaseDialog({
    * proveedor factura distinto, se corrige solo ese renglón.
    */
   function nuevoLote(lotes: LoteRow[]): LoteRow {
-    return { numeroLote: "", cantidad: 1, costoUnitario: lotes.at(-1)?.costoUnitario ?? 0 };
+    return { numeroLote: "", cantidad: 1, costoUnitario: lotes.at(-1)?.costoUnitario ?? 0, costoManual: lotes.at(-1)?.costoManual };
+  }
+
+  // Lo que ha cobrado cada proveedor. Si falla, la compra sigue con el costo del catálogo.
+  async function cargarCostos(productDocId: string) {
+    let costos: CostoProveedor[] | null = null;
+    try {
+      costos = costosPorProveedor(await fetchComprasDeProducto(productDocId), productDocId);
+    } catch {
+      costos = null;
+    }
+    setItems((prev) =>
+      prev.map((item) =>
+        item.product !== productDocId
+          ? item
+          : conCostoInicial({ ...item, costosProveedor: costos }, proveedorRef.current)
+      )
+    );
   }
 
   // Agrega el producto (con 1 renglón de lote vacío). Si ya existe, agrega otro renglón.
   function handleAddProduct(product: ProductType) {
+    if (!items.some((i) => i.productId === product.id)) void cargarCostos(product.documentId);
     setItems((prev) => {
       const idx = prev.findIndex((i) => i.productId === product.id);
       if (idx !== -1) {
@@ -143,6 +175,8 @@ export function NewPurchaseDialog({
           // Arranca con la tasa que el producto ya tiene: al confirmar se sobrescribe
           // el `impuesto` del producto, así que un valor fijo aquí la borraría.
           iva: ivaDesdeProducto(product),
+          precioCatalogoActual: product.priceMember ?? null,
+          precioVenta: product.price ?? null,
           lotes: [{ numeroLote: "", cantidad: 1, costoUnitario: product.priceMember ?? 0 }],
         },
       ];
@@ -189,17 +223,16 @@ export function NewPurchaseDialog({
   }
 
   function handleChangeLoteCosto(itemIdx: number, loteIdx: number, value: string) {
-    updateLote(itemIdx, loteIdx, { costoUnitario: Math.max(0, parseFloat(value) || 0) });
+    updateLote(itemIdx, loteIdx, { costoUnitario: Math.max(0, parseFloat(value) || 0), costoManual: true });
   }
 
-  // Vaciar el campo devuelve el costo del catalogo a automatico (el mas alto).
   function handleChangeCostoCatalogo(idx: number, value: string) {
     const costoCatalogo = value.trim() === "" ? undefined : Math.max(0, parseFloat(value) || 0);
     updateItem(idx, { costoCatalogo });
   }
 
-  function handleResetCostoCatalogo(idx: number) {
-    updateItem(idx, { costoCatalogo: undefined });
+  function handleChangeOpcionPrecio(idx: number, value: OpcionPrecioCatalogo) {
+    updateItem(idx, { opcionPrecio: value });
   }
 
   function handleChangeLoteCaducidad(itemIdx: number, loteIdx: number, value: string) {
@@ -261,9 +294,8 @@ export function NewPurchaseDialog({
       // Costo y tasa de IVA del catálogo: siguen por el PUT normal del producto.
       const updatedItems: { productId: number; quantity: number }[] = [];
       for (const item of items) {
-        const costoCatalogo = itemCostoParaCatalogo(item);
         await patchProduct(item.product, {
-          ...(costoCatalogo > 0 ? { priceMember: costoCatalogo } : {}),
+          ...(cambiaPrecioCatalogo(item) ? { priceMember: itemCostoParaCatalogo(item) } : {}),
           impuesto: ivaToImpuestoProducto(item.iva),
         });
         updatedItems.push({ productId: item.productId, quantity: itemQuantity(item) });
@@ -303,10 +335,10 @@ export function NewPurchaseDialog({
             allProveedores={allProveedores}
             loadingProveedores={loadingProveedores}
             proveedorDocId={proveedorDocId}
-            onProveedorChange={setProveedorDocId}
+            onProveedorChange={handleProveedorChange}
             onProveedorCreated={(p) => {
               setLocalProveedores((prev) => [...prev, p]);
-              setProveedorDocId(p.documentId);
+              handleProveedorChange(p.documentId);
             }}
             file={file}
             onFileChange={setFile}
@@ -323,10 +355,11 @@ export function NewPurchaseDialog({
         {step === "items" && (
           <ItemsStep
             items={items}
+            proveedorDocId={proveedorDocId}
             onAddProduct={handleAddProduct}
             onChangeLoteCosto={handleChangeLoteCosto}
             onChangeCostoCatalogo={handleChangeCostoCatalogo}
-            onResetCostoCatalogo={handleResetCostoCatalogo}
+            onChangeOpcionPrecio={handleChangeOpcionPrecio}
             onChangeIva={handleChangeIva}
             onAddLote={handleAddLote}
             onRemoveLote={handleRemoveLote}

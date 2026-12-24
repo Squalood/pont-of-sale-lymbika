@@ -4,19 +4,30 @@ import { useState } from "react";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { ProductType } from "@/types/product";
 import { useSearchProducts } from "@/api/searchProducts";
-import { LocalPurchaseItem } from "./types";
-import { itemQuantity, itemTotalLine, comprasTotal, itemCostoParaCatalogo } from "./helpers";
-import { fmtNum } from "@/lib/format";
+import { CostosProveedorTabla } from "@/components/admin/costos-proveedor-tabla";
+import { LocalPurchaseItem, OpcionPrecioCatalogo } from "./types";
+import {
+  ETIQUETA_PRECIO_CATALOGO,
+  comprasTotal,
+  faltaOtroPrecio,
+  itemCostoMasAlto,
+  itemQuantity,
+  itemTotalLine,
+  opcionPrecio,
+} from "./helpers";
+import { fmtMoney, fmtNum, fmtPct } from "@/lib/format";
+import { margenMostrador } from "@/lib/costos-proveedor";
 
 interface ItemsStepProps {
   items: LocalPurchaseItem[];
+  proveedorDocId: string;
   onAddProduct: (product: ProductType) => void;
   onChangeLoteCosto: (itemIdx: number, loteIdx: number, value: string) => void;
   onChangeCostoCatalogo: (idx: number, value: string) => void;
-  onResetCostoCatalogo: (idx: number) => void;
+  onChangeOpcionPrecio: (idx: number, value: OpcionPrecioCatalogo) => void;
   onChangeIva: (idx: number, value: "iva8" | "iva16" | "exento") => void;
   onAddLote: (idx: number) => void;
   onRemoveLote: (itemIdx: number, loteIdx: number) => void;
@@ -41,10 +52,11 @@ const IVA_OPTIONS = [
 
 export function ItemsStep({
   items,
+  proveedorDocId,
   onAddProduct,
   onChangeLoteCosto,
   onChangeCostoCatalogo,
-  onResetCostoCatalogo,
+  onChangeOpcionPrecio,
   onChangeIva,
   onAddLote,
   onRemoveLote,
@@ -131,7 +143,7 @@ export function ItemsStep({
                   </button>
                 </div>
 
-                {/* IVA (por producto: es su tasa fiscal, no la del lote) + precio de catálogo */}
+                {/* IVA (por producto: es su tasa fiscal, no la del lote) */}
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">IVA</span>
@@ -153,41 +165,13 @@ export function ItemsStep({
                     </div>
                   </div>
 
-                  {/* Lo que quedará como precio del producto en el catálogo. */}
-                  <div className="ml-auto flex items-center gap-1.5">
-                    <span
-                      className="text-xs text-muted-foreground"
-                      title="Se guarda como precio de miembro del producto. Por defecto, el más alto de sus lotes."
-                    >
-                      Precio catálogo
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      value={itemCostoParaCatalogo(item) === 0 ? "" : itemCostoParaCatalogo(item)}
-                      onChange={(e) => onChangeCostoCatalogo(idx, e.target.value)}
-                      placeholder="0.00"
-                      className="h-7 w-20 px-1 text-center text-sm"
-                    />
-                    {item.costoCatalogo !== undefined && (
-                      <button
-                        type="button"
-                        onClick={() => onResetCostoCatalogo(idx)}
-                        title="Volver al más alto de los lotes"
-                        className="shrink-0 text-muted-foreground hover:text-foreground"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
                 </div>
 
                 {/* Lotes (renglones) */}
                 <div className="space-y-1 border-t pt-2">
                   <div className={`${LOTE_COLS} text-[11px] text-muted-foreground`}>
                     <span>Cant</span>
-                    <span>Precio</span>
+                    <span title="Lo que te cobra el proveedor por pieza, sin IVA">Costo</span>
                     <span>Lote</span>
                     <span>Caduca</span>
                     <span />
@@ -241,6 +225,13 @@ export function ItemsStep({
                     Agregar lote
                   </button>
                 </div>
+
+                <ComparacionProveedores item={item} proveedorDocId={proveedorDocId} />
+                <PrecioCatalogo
+                  item={item}
+                  onOpcion={(v) => onChangeOpcionPrecio(idx, v)}
+                  onOtro={(v) => onChangeCostoCatalogo(idx, v)}
+                />
               </div>
             ))}
           </div>
@@ -255,10 +246,104 @@ export function ItemsStep({
 
       <DialogFooter>
         <Button variant="outline" onClick={onBack}>Atrás</Button>
-        <Button onClick={onNext} disabled={items.length === 0}>
+        <Button onClick={onNext} disabled={items.length === 0 || items.some(faltaOtroPrecio)}>
           Siguiente
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** Último costo de cada proveedor, para ver si conviene comprarle a este. */
+function ComparacionProveedores({ item, proveedorDocId }: { item: LocalPurchaseItem; proveedorDocId: string }) {
+  const costos = item.costosProveedor;
+  return (
+    <div className="border-t pt-2">
+      {costos === undefined ? (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" /> Buscando costos de otros proveedores…
+        </p>
+      ) : costos === null ? (
+        <p className="text-xs text-amber-700">
+          No se pudieron cargar los costos por proveedor. Puedes seguir con la compra.
+        </p>
+      ) : costos.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Sin compras anteriores para comparar.</p>
+      ) : (
+        <CostosProveedorTabla costos={costos} precioVenta={item.precioVenta} proveedorActual={proveedorDocId} />
+      )}
+    </div>
+  );
+}
+
+/** Con qué precio queda el producto en el catálogo. Es también el de membresía, por eso se elige. */
+function PrecioCatalogo({
+  item,
+  onOpcion,
+  onOtro,
+}: {
+  item: LocalPurchaseItem;
+  onOpcion: (value: OpcionPrecioCatalogo) => void;
+  onOtro: (value: string) => void;
+}) {
+  const costo = itemCostoMasAlto(item);
+  // Con el mismo precio (o sin costo capturado) "esta compra" no cambia nada: sobra la opción.
+  const compraNoCambia = !!item.precioCatalogoActual && (costo === 0 || costo === item.precioCatalogoActual);
+  const opcion = opcionPrecio(item);
+  const elegida = compraNoCambia && opcion === "compra" ? "actual" : opcion;
+  const margen = costo > 0 ? margenMostrador(item.precioVenta, costo) : null;
+  const opciones: { value: OpcionPrecioCatalogo; label: string }[] = [
+    // Sin precio en el catálogo no hay nada que mantener.
+    ...(item.precioCatalogoActual
+      ? [{ value: "actual" as const, label: `Mantener ${fmtMoney(item.precioCatalogoActual)}` }]
+      : []),
+    ...(compraNoCambia ? [] : [{ value: "compra" as const, label: `Esta compra ${fmtMoney(costo)}` }]),
+    { value: "otro", label: "Otro" },
+  ];
+
+  return (
+    <div className="space-y-1 border-t pt-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span
+          className="text-muted-foreground"
+          title="Lo que paga el cliente con membresía, y la base de la tarifa de proveedor. El precio de mostrador no cambia."
+        >
+          {ETIQUETA_PRECIO_CATALOGO}
+        </span>
+        <div className="flex overflow-hidden rounded border">
+          {opciones.map((op) => (
+            <button
+              key={op.value}
+              type="button"
+              aria-pressed={elegida === op.value}
+              onClick={() => onOpcion(op.value)}
+              className={`border-r px-2 py-0.5 last:border-r-0 ${
+                elegida === op.value ? "bg-primary text-primary-foreground" : "hover:bg-muted"
+              }`}
+            >
+              {op.label}
+            </button>
+          ))}
+        </div>
+        {elegida === "otro" && (
+          <Input
+            type="number"
+            min={0}
+            step={0.01}
+            value={item.costoCatalogo ?? ""}
+            onChange={(e) => onOtro(e.target.value)}
+            placeholder="0.00"
+            aria-label={`Otro ${ETIQUETA_PRECIO_CATALOGO}`}
+            aria-invalid={faltaOtroPrecio(item)}
+            className="h-7 w-20 px-1 text-center text-sm"
+          />
+        )}
+      </div>
+      {margen !== null && (
+        <p className={`text-xs ${margen < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+          Margen de esta compra en mostrador: {fmtPct(margen)}
+        </p>
+      )}
+    </div>
   );
 }
