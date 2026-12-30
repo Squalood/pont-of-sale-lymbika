@@ -46,6 +46,8 @@ const POPULATE = [
   "populate[inventory_lots][fields][2]=initialQuantity",
   "populate[inventory_lots][fields][3]=currentAmount",
   "populate[inventory_lots][fields][4]=state",
+  // Con membresía se cobra según lo que costó el lote (`listPrice` en lib/pricing.ts).
+  "populate[inventory_lots][fields][5]=unitCost",
 ];
 
 interface UseGetProductsOptions {

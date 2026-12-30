@@ -56,10 +56,26 @@ export function servicePriceConImpuesto(price: number, fronterizo = true): numbe
   return price * (1 + taxRate(impuestoEnSucursal(SERVICE_IMPUESTO, fronterizo)));
 }
 
-/** Precio de lista de la línea, antes del fee: tarifa del producto o del servicio. */
+/** Costo por pieza, sin IVA, del lote elegido en la línea; `null` si no hay lote o no lo trae. */
+export function itemLotCost(item: CartItem): number | null {
+  if (item.type !== "product" || !item.selectedLot) return null;
+  const id = item.selectedLot.documentId;
+  // Un 0 es "sin capturar", no "costó cero".
+  return Number(item.product.inventory_lots?.find((l) => l.documentId === id)?.unitCost) || null;
+}
+
+/**
+ * Precio de lista de la línea, antes del fee: tarifa del producto o del servicio.
+ *
+ * Con membresía depende del lote: el precio de miembro es el costo de una compra, y una pieza de
+ * un lote más caro se vendería perdiendo. Se cobra lo que costó su lote, sin pasar del precio de
+ * mostrador; nunca baja del de miembro. Las demás tarifas no miran el lote.
+ */
 function listPrice(item: CartItem, mode: PriceMode, tarifa?: TarifaExtra | null): number {
   if (item.type === "service") return item.serviceRate.price;
-  return productUnitPrice(item.product, mode, tarifa);
+  const precio = productUnitPrice(item.product, mode, tarifa);
+  const costo = mode === "member" ? itemLotCost(item) : null;
+  return costo === null ? precio : Math.max(precio, Math.min(costo, item.product.price ?? 0));
 }
 
 /**

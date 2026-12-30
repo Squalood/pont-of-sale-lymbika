@@ -10,6 +10,9 @@ import { LoteSelectorDialog } from "@/components/lote-selector-dialog";
 import { RecetasConsulta } from "@/components/recetas-consulta";
 import { postSurtirReceta, type RecetaConsulta } from "@/api/recetasConsulta";
 import { getSellableLots, toSelectedLot } from "@/lib/lotes";
+import { itemLotCost, itemNetPrice, itemUnitPrice } from "@/lib/pricing";
+import { allowedPriceMode } from "@/lib/pos-config";
+import { tarifaDeModo } from "@/lib/tarifas";
 import { InventoryLotOnProduct } from "@/types/product";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { useGetProducts } from "@/api/getProducts";
@@ -47,7 +50,7 @@ export default function Home() {
   const router = useRouter();
   const {
     caja, loading: loadingCaja, refetch: refetchCaja, pharmacyId, setPharmacyId, cierreResumen,
-    cambiandoFarmacia, setCambiandoFarmacia, consultasFarmacia,
+    cambiandoFarmacia, setCambiandoFarmacia, consultasFarmacia, posConfig,
   } = useCaja();
 
   // El catálogo trae el stock y los lotes de la farmacia de la caja.
@@ -278,6 +281,25 @@ export default function Home() {
     setPendingLot({ cartId, product });
   }
 
+  /**
+   * Precios del producto si sale de ese lote. El de miembro va siempre que la farmacia lo ofrezca,
+   * no solo con la tarifa activa: casi siempre se elige el lote antes de encenderla.
+   */
+  function preciosDeLote(lot: InventoryLotOnProduct) {
+    if (!pendingLot) return null;
+    const mode = allowedPriceMode(carts.find((c) => c.id === pendingLot.cartId)?.priceMode ?? null, posConfig);
+    const tarifa = tarifaDeModo(mode, posConfig.tarifas);
+    const item = { type: "product" as const, product: pendingLot.product, quantity: 1, selectedLot: toSelectedLot(lot) };
+    const costo = itemLotCost(item);
+    return {
+      // El de la tarifa del carrito es igual en todos los lotes, salvo con membresía.
+      carrito: mode === "member" ? null : itemUnitPrice(item, mode, tarifa, posConfig.ivaFronterizo),
+      miembro: allowedPriceMode("member", posConfig) === "member" ? itemUnitPrice(item, "member", null, posConfig.ivaFronterizo) : null,
+      // Con el centavo de tolerancia que usa el backend al cobrar.
+      abajoDelCosto: costo !== null && itemNetPrice(item, mode, tarifa, posConfig.ivaFronterizo) < costo - 0.011,
+    };
+  }
+
   function handleLotPicked(lot: InventoryLotOnProduct) {
     if (!pendingLot) return;
     addToCartOf(pendingLot.cartId, {
@@ -464,6 +486,7 @@ export default function Home() {
       <LoteSelectorDialog
         product={pendingLot?.product ?? null}
         open={pendingLot !== null}
+        preciosDe={preciosDeLote}
         onSelect={handleLotPicked}
         onClose={() => setPendingLot(null)}
       />

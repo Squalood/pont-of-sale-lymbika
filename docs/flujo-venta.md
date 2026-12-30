@@ -86,6 +86,8 @@ El núcleo está en el backend: `backend-ecommerce/src/api/pos-stock/services/st
   1. `overridePrice` si el cajero editó el precio manualmente, si no
   2. `priceMember` si la tarifa es `member` o `proveedor`, o el `precioBase` de la tarifa
      extra si alguna de sus reglas le aplica al producto y ese precio está capturado, si no
+     (con `member`, si el lote elegido costó más que `priceMember` se cobra ese costo, sin
+     pasar de `price`; así un lote viejo más caro no se vende perdiendo)
   3. `price` regular.
 
   Sobre ese precio de lista actúa después el impuesto de la línea (ver 4.1).

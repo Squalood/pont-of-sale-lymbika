@@ -112,4 +112,6 @@ export type InventoryLotOnProduct = {
   initialQuantity: number;
   currentAmount: number;
   state: "activo" | "agotado" | "vencido";
+  /** Costo por pieza, sin IVA. `null` = el lote no lo tiene capturado. */
+  unitCost?: number | null;
 };
